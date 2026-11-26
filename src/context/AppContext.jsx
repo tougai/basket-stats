@@ -69,14 +69,19 @@ export function AppProvider({ children }) {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          // Migration automatique : injection de matchDuration pour les matchs de Quentin ou anciens matchs
+          // Migration automatique : injection de matchDuration et harmonisation des tirs
           const quentinDurations = new Map((quentinData.matches || []).map(qm => [qm.id, qm.matchDuration]));
           return parsed.map(m => {
+            let updated = m;
             if (m.matchDuration === undefined) {
               const dur = quentinDurations.get(m.id) || 40;
-              return { ...m, matchDuration: dur };
+              updated = { ...updated, matchDuration: dur };
             }
-            return m;
+            // Harmonisation match 13 et 16 (1 tir à 2pts + 1 tir à 3pts = 5 pts)
+            if ((m.id === 'match_2025-2026_13' || m.id === 'match_2025-2026_16') && m.pts2Made === 2 && m.points === 5) {
+              updated = { ...updated, pts2Made: 1 };
+            }
+            return updated;
           });
         }
       }

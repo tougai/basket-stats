@@ -53,18 +53,18 @@ export function LiveSingleScreen({
     }
   };
 
-  // Traitement d'un clic sur une touche de stat
-  const handleKeyTap = (key, label, value = 1) => {
-    triggerHaptic(value > 1 ? 'heavy' : 'normal');
+  // Traitement d'un clic sur une touche de stat (toujours 1 panier ou 1 événement)
+  const handleKeyTap = (key, label, delta = 1) => {
+    triggerHaptic(key === 'pts2Made' || key === 'pts3Made' ? 'heavy' : 'normal');
 
     if (isCorrectionMode) {
-      // Décrémenter
+      // Décrémenter d'un panier
       onDecrement(key);
       // Revenir automatiquement en mode normal après une correction pour éviter les fausses manips
       setIsCorrectionMode(false);
     } else {
-      // Incrémenter
-      onIncrement(key, label, value);
+      // Incrémenter d'un panier
+      onIncrement(key, label, delta);
     }
   };
 
@@ -204,7 +204,7 @@ export function LiveSingleScreen({
           {/* 2 POINTS */}
           <button
             type="button"
-            onClick={() => handleKeyTap('pts2Made', '+2 PT', 2)}
+            onClick={() => handleKeyTap('pts2Made', '+2 PT')}
             className={`bg-gradient-to-br from-amber-500 to-orange-600 active:scale-95 text-white rounded-2xl p-2 flex flex-col items-center justify-between shadow-md shadow-orange-500/20 transition relative overflow-hidden ${
               isCorrectionMode ? 'ring-2 ring-rose-400 ring-offset-2 ring-offset-slate-900 saturate-50' : ''
             }`}
@@ -226,7 +226,7 @@ export function LiveSingleScreen({
           {/* 3 POINTS */}
           <button
             type="button"
-            onClick={() => handleKeyTap('pts3Made', '+3 PT', 3)}
+            onClick={() => handleKeyTap('pts3Made', '+3 PT')}
             className={`bg-gradient-to-br from-purple-500 to-indigo-600 active:scale-95 text-white rounded-2xl p-2 flex flex-col items-center justify-between shadow-md shadow-purple-500/20 transition relative overflow-hidden ${
               isCorrectionMode ? 'ring-2 ring-rose-400 ring-offset-2 ring-offset-slate-900 saturate-50' : ''
             }`}
@@ -248,7 +248,7 @@ export function LiveSingleScreen({
           {/* 1 LANCER FRANC */}
           <button
             type="button"
-            onClick={() => handleKeyTap('ftMade', '+1 LF', 1)}
+            onClick={() => handleKeyTap('ftMade', '+1 LF')}
             className={`bg-gradient-to-br from-emerald-500 to-teal-600 active:scale-95 text-white rounded-2xl p-2 flex flex-col items-center justify-between shadow-md shadow-emerald-500/20 transition relative overflow-hidden ${
               isCorrectionMode ? 'ring-2 ring-rose-400 ring-offset-2 ring-offset-slate-900 saturate-50' : ''
             }`}
