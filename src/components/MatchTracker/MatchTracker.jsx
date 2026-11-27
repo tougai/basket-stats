@@ -3,8 +3,16 @@ import { useApp } from '../../context/AppContext';
 import { MatchSuccessModal } from './MatchSuccessModal';
 import { LiveSingleScreen } from './LiveSingleScreen';
 import { SeasonManagerModal } from '../Common/SeasonManagerModal';
-import { calculatePoints, calculateQuickScore, calculateEfficiency, calculateValeurAjoutee } from '../../utils/formulas';
-import { RotateCcw, Sparkles, Maximize2, Play, Users, Calendar } from 'lucide-react';
+import { ShareMatchModal } from '../Common/ShareMatchModal';
+import {
+  calculatePoints,
+  calculateQuickScore,
+  calculateEfficiency,
+  calculateFibaEvaluation,
+  calculateValeurAjoutee,
+  formatMatchResult
+} from '../../utils/formulas';
+import { RotateCcw, Sparkles, Maximize2, Play } from 'lucide-react';
 
 const DEFAULT_MATCH_TYPES = [
   'brassages region',
@@ -16,6 +24,62 @@ const DEFAULT_MATCH_TYPES = [
   'tournoi'
 ];
 
+function createEmptyMatchData(season) {
+  return {
+    date: new Date().toISOString().slice(0, 10),
+    season: season || '2026-2027',
+    type: 'saison reg (dom)',
+    opponent: '',
+    teamScore: '',
+    oppScore: '',
+    matchDuration: 40,
+    pts2Made: 0,
+    pts3Made: 0,
+    ftMade: 0,
+    pts2Missed: 0,
+    pts3Missed: 0,
+    ftMissed: 0,
+    shotsTracked: true,
+    reb: 0,
+    dreb: 0,
+    ast: 0,
+    stl: 0,
+    def: 0,
+    pf: 0,
+    timerAccumulatedSeconds: 0,
+    timerStartedAt: null,
+    timerSeconds: 0,
+    isTimerRunning: false,
+    undoStack: []
+  };
+}
+
+function hydrateDraft(draft, fallbackSeason) {
+  if (!draft) return createEmptyMatchData(fallbackSeason);
+  // Migration douce depuis l'ancien format timerSeconds/isTimerRunning si besoin
+  const accumulated =
+    draft.timerAccumulatedSeconds !== undefined
+      ? draft.timerAccumulatedSeconds
+      : (draft.timerSeconds || 0);
+  const startedAt =
+    draft.timerStartedAt !== undefined
+      ? draft.timerStartedAt
+      : (draft.isTimerRunning ? Date.now() : null);
+
+  return {
+    ...createEmptyMatchData(fallbackSeason),
+    ...draft,
+    timerAccumulatedSeconds: accumulated,
+    timerStartedAt: startedAt
+  };
+}
+
+function computeElapsedSeconds(data, nowMs = Date.now()) {
+  const base = data.timerAccumulatedSeconds || 0;
+  if (!data.timerStartedAt) return base;
+  return base + Math.max(0, Math.floor((nowMs - data.timerStartedAt) / 1000));
+}
+
 export function MatchTracker({ onNavigateToStats }) {
   const { activePlayer, currentSeason, seasons, addSeason, saveMatch, matchDraft, setMatchDraft } = useApp();
 
@@ -24,54 +88,35 @@ export function MatchTracker({ onNavigateToStats }) {
   const [isLiveMode, setIsLiveMode] = useState(false);
   const [showSeasonManager, setShowSeasonManager] = useState(false);
 
-  // Initialisation à partir du brouillon ou valeurs par défaut
-  const [matchData, setMatchData] = useState(() => {
-    if (matchDraft && matchDraft.playerId === activePlayer.id) {
-      return matchDraft;
-    }
-    return {
-      date: new Date().toISOString().slice(0, 10),
-      season: currentSeason || '2026-2027',
-      type: 'saison reg (dom)',
-      opponent: '',
-      teamScore: '',
-      oppScore: '',
-      matchDuration: 40,
-      pts2Made: 0,
-      pts3Made: 0,
-      ftMade: 0,
-      reb: 0,
-      dreb: 0,
-      ast: 0,
-      stl: 0,
-      def: 0,
-      pf: 0,
-      timerSeconds: 0,
-      isTimerRunning: false,
-      undoStack: []
-    };
-  });
+  const [matchData, setMatchData] = useState(() => hydrateDraft(matchDraft, currentSeason));
+  const [trackedPlayerId, setTrackedPlayerId] = useState(activePlayer.id);
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   const [savedMatchSummary, setSavedMatchSummary] = useState(null);
+  const [shareSavedMatch, setShareSavedMatch] = useState(null);
   const [customTypePrompt, setCustomTypePrompt] = useState(false);
   const [newTypeName, setNewTypeName] = useState('');
   const [matchTypes, setMatchTypes] = useState(DEFAULT_MATCH_TYPES);
 
-  // Gestion continue du chronomètre en direct
+  // Isoler le brouillon quand on change d'enfant (Fratries)
   useEffect(() => {
-    let interval = null;
-    if (matchData.isTimerRunning) {
-      interval = setInterval(() => {
-        setMatchData(prev => ({
-          ...prev,
-          timerSeconds: (prev.timerSeconds || 0) + 1
-        }));
-      }, 1000);
+    if (activePlayer.id !== trackedPlayerId) {
+      setTrackedPlayerId(activePlayer.id);
+      setMatchData(hydrateDraft(matchDraft, currentSeason));
+      setIsLiveMode(false);
     }
-    return () => clearInterval(interval);
-  }, [matchData.isTimerRunning]);
+  }, [activePlayer.id, trackedPlayerId, matchDraft, currentSeason]);
 
-  // Sauvegarder le brouillon dans le contexte à chaque modification
+  // Tick local d'affichage uniquement quand le chrono tourne (sans écrire localStorage chaque seconde)
+  useEffect(() => {
+    if (!matchData.timerStartedAt) return undefined;
+    const interval = setInterval(() => {
+      setNowTick(Date.now());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [matchData.timerStartedAt]);
+
+  // Synchroniser le brouillon du joueur actif dès qu'une stat / métadonnée change
   useEffect(() => {
     setMatchDraft({
       ...matchData,
@@ -79,24 +124,59 @@ export function MatchTracker({ onNavigateToStats }) {
     });
   }, [matchData, activePlayer.id, setMatchDraft]);
 
-  // Synchronisation des points
+  const elapsedSeconds = computeElapsedSeconds(matchData, nowTick);
+  const minutes = elapsedSeconds > 0 ? Math.max(1, Math.round(elapsedSeconds / 60)) : 0;
   const points = calculatePoints(matchData.pts2Made, matchData.pts3Made, matchData.ftMade);
-  const minutes = Math.floor((matchData.timerSeconds || 0) / 60);
 
-  // Mise à jour d'un champ
   const updateField = (field, value) => {
     setMatchData(prev => ({ ...prev, [field]: value }));
   };
 
-  // Actions de comptage avec pile d'annulation (Undo)
+  const handleTimerToggle = () => {
+    const now = Date.now();
+    setNowTick(now);
+    setMatchData(prev => {
+      if (prev.timerStartedAt) {
+        const accumulated = computeElapsedSeconds(prev, now);
+        return {
+          ...prev,
+          timerAccumulatedSeconds: accumulated,
+          timerStartedAt: null,
+          timerSeconds: accumulated,
+          isTimerRunning: false
+        };
+      }
+      return {
+        ...prev,
+        timerStartedAt: now,
+        isTimerRunning: true
+      };
+    });
+  };
+
+  const handleAdjustMinutes = (delta) => {
+    const now = Date.now();
+    setNowTick(now);
+    setMatchData(prev => {
+      const currentTotal = computeElapsedSeconds(prev, now);
+      const nextTotal = Math.max(0, currentTotal + delta * 60);
+      return {
+        ...prev,
+        timerAccumulatedSeconds: nextTotal,
+        timerStartedAt: prev.timerStartedAt ? now : null,
+        timerSeconds: nextTotal
+      };
+    });
+  };
+
   const handleIncrement = (statKey, actionLabel, delta = 1) => {
     setMatchData(prev => {
       const prevVal = prev[statKey] || 0;
       const newVal = prevVal + delta;
       const newStack = [
-        ...prev.undoStack,
+        ...(prev.undoStack || []),
         { statKey, delta, label: actionLabel, timestamp: Date.now() }
-      ].slice(-15); // Garder les 15 dernières actions
+      ].slice(-20);
 
       return {
         ...prev,
@@ -122,7 +202,6 @@ export function MatchTracker({ onNavigateToStats }) {
       if (!prev.undoStack || prev.undoStack.length === 0) return prev;
       const stack = [...prev.undoStack];
       const lastAction = stack.pop();
-
       const currentVal = prev[lastAction.statKey] || 0;
       const revertedVal = Math.max(0, currentVal - lastAction.delta);
 
@@ -136,21 +215,15 @@ export function MatchTracker({ onNavigateToStats }) {
 
   const lastAction = matchData.undoStack?.[matchData.undoStack.length - 1];
 
-  // Calcul du format de résultat (ex: "73-44 W")
-  const teamScoreNum = parseInt(matchData.teamScore) || 0;
-  const oppScoreNum = parseInt(matchData.oppScore) || 0;
-  let formattedResult = '';
-  if (teamScoreNum > 0 || oppScoreNum > 0) {
-    const isW = teamScoreNum >= oppScoreNum;
-    formattedResult = `${teamScoreNum}-${oppScoreNum} ${isW ? 'W' : 'L'}`;
-  }
+  const teamScoreNum = parseInt(matchData.teamScore, 10) || 0;
+  const oppScoreNum = parseInt(matchData.oppScore, 10) || 0;
+  const formattedResult = formatMatchResult(matchData.teamScore, matchData.oppScore);
 
-  // Enregistrer le match
   const handleSaveMatch = () => {
     const oppName = matchData.opponent.trim() || 'Adversaire';
-
+    const currentElapsed = computeElapsedSeconds(matchData, Date.now());
+    const finalMinutes = currentElapsed > 0 ? Math.max(1, Math.round(currentElapsed / 60)) : 0;
     const calculatedPts = calculatePoints(matchData.pts2Made, matchData.pts3Made, matchData.ftMade);
-    const finalMinutes = minutes;
 
     const fullMatch = {
       date: matchData.date.split('-').reverse().join('/'),
@@ -163,6 +236,10 @@ export function MatchTracker({ onNavigateToStats }) {
       pts2Made: matchData.pts2Made,
       pts3Made: matchData.pts3Made,
       ftMade: matchData.ftMade,
+      pts2Missed: matchData.pts2Missed || 0,
+      pts3Missed: matchData.pts3Missed || 0,
+      ftMissed: matchData.ftMissed || 0,
+      shotsTracked: true,
       reb: matchData.reb,
       dreb: matchData.dreb || 0,
       ast: matchData.ast,
@@ -172,79 +249,38 @@ export function MatchTracker({ onNavigateToStats }) {
       matchDuration: matchData.matchDuration || 40
     };
 
-    // Calculer les métriques
     fullMatch.quickScore = calculateQuickScore(fullMatch);
     fullMatch.efficiency = calculateEfficiency(fullMatch);
+    fullMatch.fibaEval = calculateFibaEvaluation(fullMatch);
     fullMatch.valeurAjoutee = calculateValeurAjoutee(calculatedPts, teamScoreNum, finalMinutes, fullMatch.matchDuration);
 
     const saved = saveMatch(fullMatch);
     setSavedMatchSummary(saved);
-
-    // Réinitialiser le formulaire
-    setMatchData({
-      date: new Date().toISOString().slice(0, 10),
-      season: currentSeason,
-      type: 'saison reg (dom)',
-      opponent: '',
-      teamScore: '',
-      oppScore: '',
-      matchDuration: 40,
-      pts2Made: 0,
-      pts3Made: 0,
-      ftMade: 0,
-      reb: 0,
-      dreb: 0,
-      ast: 0,
-      stl: 0,
-      def: 0,
-      pf: 0,
-      timerSeconds: 0,
-      isTimerRunning: false,
-      undoStack: []
-    });
+    setMatchData(createEmptyMatchData(currentSeason));
   };
 
   const handleResetMatch = () => {
-    if (window.confirm('Réinitialiser la feuille de match en cours ? Tous les compteurs seront remis à zéro.')) {
-      setMatchData({
-        date: new Date().toISOString().slice(0, 10),
-        season: currentSeason,
-        type: 'saison reg (dom)',
-        opponent: '',
-        teamScore: '',
-        oppScore: '',
-        matchDuration: 40,
-        pts2Made: 0,
-        pts3Made: 0,
-        ftMade: 0,
-        reb: 0,
-        dreb: 0,
-        ast: 0,
-        stl: 0,
-        def: 0,
-        pf: 0,
-        timerSeconds: 0,
-        isTimerRunning: false,
-        undoStack: []
-      });
+    if (window.confirm('Réinitialiser toutes les statistiques de ce match en cours ?')) {
+      const resetState = createEmptyMatchData(currentSeason);
+      setMatchData(resetState);
+      setMatchDraft(null);
     }
   };
 
-  // SI MODE DIRECT PLEIN ÉCRAN ACTIVÉ (1 seule page sans aucun défilement)
   if (isLiveMode) {
     return (
       <>
         <LiveSingleScreen
-          matchData={{ ...matchData, points }}
+          matchData={{ ...matchData, points, elapsedSeconds }}
           onIncrement={handleIncrement}
           onDecrement={handleDecrement}
           onUndo={handleUndo}
-          canUndo={matchData.undoStack && matchData.undoStack.length > 0}
+          canUndo={Boolean(matchData.undoStack && matchData.undoStack.length > 0)}
           lastActionText={lastAction ? `${lastAction.label}` : ''}
           onOpenDetails={() => setIsLiveMode(false)}
           onSaveMatch={handleSaveMatch}
-          onTimerToggle={() => setMatchData(prev => ({ ...prev, isTimerRunning: !prev.isTimerRunning }))}
-          onAdjustMinutes={(delta) => setMatchData(prev => ({ ...prev, timerSeconds: Math.max(0, (prev.timerSeconds || 0) + delta * 60) }))}
+          onTimerToggle={handleTimerToggle}
+          onAdjustMinutes={handleAdjustMinutes}
           onUpdateField={updateField}
           activePlayer={activePlayer}
         />
@@ -260,24 +296,39 @@ export function MatchTracker({ onNavigateToStats }) {
               setIsLiveMode(false);
               onNavigateToStats();
             }}
+            onShare={() => {
+              setShareSavedMatch(savedMatchSummary);
+            }}
+          />
+        )}
+        {shareSavedMatch && (
+          <ShareMatchModal
+            match={shareSavedMatch}
+            player={activePlayer}
+            onClose={() => setShareSavedMatch(null)}
           />
         )}
       </>
     );
   }
 
-  // A-t-on un match avec des statistiques déjà saisies en cours ?
-  const hasLiveDraft = (points > 0 || matchData.timerSeconds > 0 || (matchData.undoStack && matchData.undoStack.length > 0));
+  const hasLiveDraft = (
+    points > 0 ||
+    elapsedSeconds > 0 ||
+    (matchData.pts2Missed || 0) > 0 ||
+    (matchData.pts3Missed || 0) > 0 ||
+    (matchData.ftMissed || 0) > 0 ||
+    (matchData.undoStack && matchData.undoStack.length > 0)
+  );
 
   return (
     <div className="space-y-4 pb-24 max-w-md mx-auto">
-      {/* FICHE ÉPURÉE DE PRÉPARATION DU MATCH (OPTION A) */}
+      {/* FICHE ÉPURÉE DE PRÉPARATION DU MATCH */}
       <div className="bg-slate-850/90 border border-slate-750 p-5 rounded-3xl shadow-xl space-y-4">
-        
         {/* En-tête : Joueur sélectionné */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-orange-500 animate-pulse"></span>
+            <span className="w-3 h-3 rounded-full bg-orange-500 animate-pulse" />
             <div>
               <h2 className="text-sm font-black uppercase tracking-wider text-white">
                 {hasLiveDraft ? 'Match en Cours' : 'Préparation du Match'}
@@ -310,7 +361,7 @@ export function MatchTracker({ onNavigateToStats }) {
                 {matchData.opponent || 'Match Direct'}
               </div>
               <div className="text-[11px] font-mono text-slate-300">
-                {points} pts • {minutes} min de jeu • {matchData.pf}/5 fautes
+                {points} pts • {minutes} min • {matchData.pf}/5 fautes
               </div>
             </div>
             <button
@@ -446,7 +497,7 @@ export function MatchTracker({ onNavigateToStats }) {
             </label>
             <select
               value={matchData.matchDuration}
-              onChange={(e) => updateField('matchDuration', parseInt(e.target.value))}
+              onChange={(e) => updateField('matchDuration', parseInt(e.target.value, 10))}
               className="w-full min-w-0 max-w-full box-border bg-slate-900 border border-slate-750 focus:border-orange-500 rounded-xl px-2.5 py-2.5 text-xs font-medium text-white outline-none"
             >
               <option value={40}>40 min (Standard)</option>
@@ -491,7 +542,11 @@ export function MatchTracker({ onNavigateToStats }) {
             </span>
             {formattedResult && (
               <span className={`text-[11px] font-mono font-black px-2 py-0.5 rounded ${
-                teamScoreNum >= oppScoreNum ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
+                teamScoreNum > oppScoreNum
+                  ? 'bg-emerald-500/20 text-emerald-400'
+                  : teamScoreNum < oppScoreNum
+                  ? 'bg-red-500/20 text-red-400'
+                  : 'bg-slate-700 text-slate-200'
               }`}>
                 {formattedResult}
               </span>
@@ -538,7 +593,6 @@ export function MatchTracker({ onNavigateToStats }) {
           <Maximize2 className="w-4 h-4 ml-1 opacity-80" />
         </button>
 
-        {/* Bouton Réinitialiser discret si un brouillon est actif */}
         {hasLiveDraft && (
           <div className="text-center pt-1">
             <button
@@ -551,7 +605,6 @@ export function MatchTracker({ onNavigateToStats }) {
             </button>
           </div>
         )}
-
       </div>
 
       {/* MODAL DE SUCCÈS */}
@@ -563,8 +616,18 @@ export function MatchTracker({ onNavigateToStats }) {
             setSavedMatchSummary(null);
             onNavigateToStats();
           }}
+          onShare={() => setShareSavedMatch(savedMatchSummary)}
         />
       )}
+
+      {shareSavedMatch && (
+        <ShareMatchModal
+          match={shareSavedMatch}
+          player={activePlayer}
+          onClose={() => setShareSavedMatch(null)}
+        />
+      )}
+
       {/* MODAL GESTION DES SAISONS */}
       {showSeasonManager && (
         <SeasonManagerModal onClose={() => setShowSeasonManager(false)} />

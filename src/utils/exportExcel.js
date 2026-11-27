@@ -6,18 +6,20 @@ import {
   calculatePointsPercentage,
   calculateValeurAjoutee,
   calculateEfficiency,
+  calculateFibaEvaluation,
   calculateQuickScore,
+  calculateMatchShootingStats,
+  getMatchPlayStatus,
   getCategory
 } from './formulas';
 
 /**
  * Exporte les matchs d'un joueur sous forme de classeur Excel .xlsx
- * respectant scrupuleusement la structure des 21 colonnes du tableur d'origine.
+ * en conservant les 21 colonnes historiques A-U et en ajoutant les colonnes V-AC d'adresse aux tirs.
  */
 export function exportMatchesToExcel(player, matches = [], workouts = []) {
   const wb = XLSX.utils.book_new();
 
-  // Regrouper les matchs par saison
   const seasonsMap = {};
   matches.forEach(m => {
     const s = m.season || '2025-2026';
@@ -25,17 +27,15 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
     seasonsMap[s].push(m);
   });
 
-  // Si aucun match, créer au moins la saison en cours
   if (Object.keys(seasonsMap).length === 0) {
     seasonsMap['2025-2026'] = [];
   }
 
-  // Créer une feuille par saison (ex: "U15M R2 2025-2026")
   Object.keys(seasonsMap).sort().reverse().forEach(seasonName => {
     const seasonMatches = seasonsMap[seasonName];
     const sheetData = [];
 
-    // Ligne 1 : En-têtes (Colonnes A à U)
+    // En-têtes : Colonnes A à U + V à AC
     sheetData.push([
       'Date',            // A
       'Type',            // B
@@ -57,23 +57,52 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
       'PF',              // R
       'Efficiency',      // S
       'Quick Score',     // T
-      'Categorie'        // U
+      'Categorie',       // U
+      '2PT Tentés',      // V
+      '2PT %',           // W
+      '3PT Tentés',      // X
+      '3PT %',           // Y
+      'LF Tentés',       // Z
+      'LF %',            // AA
+      'FG %',            // AB
+      'Éval FIBA'        // AC
     ]);
 
-    // Lignes de données
     seasonMatches.forEach(m => {
-      const minutes = parseInt(m.minutes) || 0;
+      const status = getMatchPlayStatus(m);
+      const minutes = parseInt(m.minutes, 10) || 0;
       const parsedRes = parseResult(m.result);
-      const points = parseInt(m.points) || calculatePoints(m.pts2Made, m.pts3Made, m.ftMade);
+      const points = (m.points !== undefined && m.points !== null)
+        ? (parseInt(m.points, 10) || 0)
+        : calculatePoints(m.pts2Made, m.pts3Made, m.ftMade);
       const matchDuration = m.matchDuration || 40;
-      const minPct = minutes > 0 ? Number((calculateMinPercentage(minutes, matchDuration) * 100).toFixed(1)) + '%' : 'Pas joué';
-      const ptsPct = (minutes > 0 && parsedRes.teamScore > 0)
-        ? Number((calculatePointsPercentage(points, parsedRes.teamScore) * 100).toFixed(1)) + '%'
-        : (minutes === 0 ? 'Pas joué' : '0%');
-      const va = minutes > 0 ? calculateValeurAjoutee(points, parsedRes.teamScore, minutes, matchDuration) : 'Pas joué';
-      const eff = minutes > 0 ? calculateEfficiency(m) : 'Pas joué';
-      const qs = minutes > 0 ? calculateQuickScore(m) : 'Pas joué';
-      const cat = getCategory(qs, minutes).label;
+      const shooting = calculateMatchShootingStats(m);
+      const fibaEval = calculateFibaEvaluation(m);
+
+      const minPct =
+        status === 'played'
+          ? Number((calculateMinPercentage(minutes, matchDuration) * 100).toFixed(1)) + '%'
+          : status === 'pending_minutes'
+          ? 'À saisir'
+          : 'Pas joué';
+
+      const ptsPct =
+        status === 'absent'
+          ? 'Pas joué'
+          : parsedRes.teamScore > 0
+          ? Number((calculatePointsPercentage(points, parsedRes.teamScore) * 100).toFixed(1)) + '%'
+          : '0%';
+
+      const va =
+        status === 'played'
+          ? calculateValeurAjoutee(points, parsedRes.teamScore, minutes, matchDuration)
+          : status === 'pending_minutes'
+          ? 'À saisir'
+          : 'Pas joué';
+
+      const eff = status !== 'absent' ? calculateEfficiency(m) : 'Pas joué';
+      const qs = status !== 'absent' ? calculateQuickScore(m) : 'Pas joué';
+      const cat = getCategory(qs, minutes, m).label;
 
       sheetData.push([
         m.date || '',
@@ -85,53 +114,43 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
         points,
         ptsPct,
         va,
-        parseInt(m.pts2Made) || 0,
-        parseInt(m.pts3Made) || 0,
-        parseInt(m.ftMade) || 0,
-        parseInt(m.reb) || 0,
-        parseInt(m.dreb) || 0,
-        parseInt(m.ast) || 0,
-        parseInt(m.stl) || 0,
-        parseInt(m.def) || 0,
-        parseInt(m.pf) || 0,
+        shooting.pts2Made,
+        shooting.pts3Made,
+        shooting.ftMade,
+        parseInt(m.reb, 10) || 0,
+        parseInt(m.dreb, 10) || 0,
+        parseInt(m.ast, 10) || 0,
+        parseInt(m.stl, 10) || 0,
+        parseInt(m.def, 10) || 0,
+        parseInt(m.pf, 10) || 0,
         eff,
         qs,
-        cat
+        cat,
+        shooting.tracked ? shooting.pts2Att : '',
+        shooting.pts2Pct !== null ? `${shooting.pts2Pct}%` : '',
+        shooting.tracked ? shooting.pts3Att : '',
+        shooting.pts3Pct !== null ? `${shooting.pts3Pct}%` : '',
+        shooting.tracked ? shooting.ftAtt : '',
+        shooting.ftPct !== null ? `${shooting.ftPct}%` : '',
+        shooting.fgPct !== null ? `${shooting.fgPct}%` : '',
+        fibaEval !== null ? fibaEval : ''
       ]);
     });
 
     const ws = XLSX.utils.aoa_to_sheet(sheetData);
-    
-    // Définir des largeurs de colonnes agréables
     ws['!cols'] = [
-      { wch: 12 }, // Date
-      { wch: 20 }, // Type
-      { wch: 18 }, // Adversaire
-      { wch: 14 }, // Résultat
-      { wch: 10 }, // Minutes
-      { wch: 10 }, // % min
-      { wch: 10 }, // Points
-      { wch: 10 }, // % points
-      { wch: 15 }, // Valeur Ajoutee
-      { wch: 8 },  // 2PT
-      { wch: 8 },  // 3PT
-      { wch: 8 },  // FT
-      { wch: 10 }, // Reb
-      { wch: 8 },  // DREB
-      { wch: 8 },  // AST
-      { wch: 8 },  // STL
-      { wch: 8 },  // DEF
-      { wch: 8 },  // PF
-      { wch: 12 }, // Efficiency
-      { wch: 12 }, // Quick Score
-      { wch: 14 }  // Categorie
+      { wch: 12 }, { wch: 20 }, { wch: 18 }, { wch: 14 }, { wch: 10 },
+      { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 15 }, { wch: 8 },
+      { wch: 8 }, { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 8 },
+      { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 12 }, { wch: 12 },
+      { wch: 14 }, { wch: 11 }, { wch: 9 }, { wch: 11 }, { wch: 9 },
+      { wch: 11 }, { wch: 9 }, { wch: 9 }, { wch: 11 }
     ];
 
     const cleanSheetName = `${player.team || 'U15'} ${seasonName}`.slice(0, 31);
     XLSX.utils.book_append_sheet(wb, ws, cleanSheetName);
   });
 
-  // Ajouter un onglet Séances de Shoot si disponibles
   if (workouts && workouts.length > 0) {
     const workoutData = [
       ['Date', 'Atelier', 'Tirs Réussis', 'Tirs Ratés', 'Total Tirs', '% Réussite', 'Durée (min)', 'Remarques']
@@ -157,23 +176,6 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
     XLSX.utils.book_append_sheet(wb, wsWorkouts, 'Séances de Shoot');
   }
 
-  // Déclencher le téléchargement du fichier
   const fileName = `stats_basket_${player.name.toLowerCase()}_${new Date().toISOString().slice(0, 10)}.xlsx`;
   XLSX.writeFile(wb, fileName);
-}
-
-/**
- * Exporte les données complètes au format JSON pour sauvegarde / transfert
- */
-export function exportBackupJSON(data) {
-  const jsonStr = JSON.stringify(data, null, 2);
-  const blob = new Blob([jsonStr], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `basket_stats_backup_${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }

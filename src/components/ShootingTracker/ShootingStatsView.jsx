@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Target, ArrowUpRight, ArrowDownRight, Minus } from 'lucide-react';
+import { getShootingColorClasses, getShootingThresholds } from '../../utils/formulas';
 
 function parseDateFr(dStr) {
   if (!dStr || typeof dStr !== 'string') return 0;
@@ -17,8 +18,7 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
   const [selectedSpotIndex, setSelectedSpotIndex] = useState(2); // 2 = Axe (Tête 90°) par défaut
   const [selectedPointIndex, setSelectedPointIndex] = useState(null);
 
-  // Catégories disponibles
-  const categories = ['3 Points', 'Mi-distance', 'Flotteurs', 'Lancers Francs'];
+  const categories = ['3 Points', 'Mi-distance', 'Flotteurs', 'Lancers Francs', 'Libre'];
 
   // ==========================================
   // 1. ANALYSE SPÉCIFIQUE 3 POINTS (PAR SPOT UNIQUEMENT)
@@ -39,7 +39,6 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
     const uniqueDates = new Set();
 
     threePtWorkouts.forEach(w => {
-      // Cas 1 : séance multi-spots (ex: Quentin 5 spots)
       if (Array.isArray(w.spots) && w.spots.length > 0) {
         uniqueDates.add(w.date);
         w.spots.forEach(s => {
@@ -60,9 +59,7 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
             });
           }
         });
-      }
-      // Cas 2 : séance avec un spot individuel
-      else {
+      } else {
         let targetSpot = w.spot;
         if (!targetSpot && w.title) {
           if (w.title.includes('Axe')) targetSpot = 'Axe';
@@ -121,13 +118,11 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
     };
   }, [workouts]);
 
-  // Spot actuellement sélectionné
   const activeSpot = useMemo(() => {
     if (!spotAnalytics || !spotAnalytics.spots.length) return null;
     return spotAnalytics.spots[selectedSpotIndex] || spotAnalytics.spots[0];
   }, [spotAnalytics, selectedSpotIndex]);
 
-  // Points pour la courbe d'évolution du spot sélectionné
   const spotChartPoints = useMemo(() => {
     if (!activeSpot || !activeSpot.history) return [];
     return activeSpot.history.map((h, i) => ({
@@ -142,7 +137,7 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
   }, [activeSpot]);
 
   // ==========================================
-  // 2. ANALYSE AUTRES CATÉGORIES (MI-DISTANCE SANS SPOT, FLOTTEURS, LF)
+  // 2. ANALYSE AUTRES CATÉGORIES (MI-DISTANCE, FLOTTEURS, LF, LIBRE)
   // ==========================================
   const nonSpotWorkouts = useMemo(() => {
     return [...workouts]
@@ -190,7 +185,6 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
     }));
   }, [nonSpotWorkouts]);
 
-  // Dimensions SVG génériques pour les courbes
   const svgWidth = 460;
   const svgHeight = 160;
   const paddingX = 35;
@@ -222,9 +216,11 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
     ? currentChartPoints[selectedPointIndex]
     : (currentChartPoints.length > 0 ? currentChartPoints[currentChartPoints.length - 1] : null);
 
+  const threePtThresholds = getShootingThresholds('3 Points');
+  const nonSpotColor = getShootingColorClasses(nonSpotStats.overallPct, selectedCategory, nonSpotStats.totalAttempted);
+
   return (
     <div className="space-y-4 text-slate-100">
-      
       {/* 1. EN-TÊTE & SÉLECTEUR DE CATÉGORIES */}
       <div className="bg-slate-850/90 border border-slate-750 p-3.5 rounded-3xl shadow-sm space-y-3">
         <div className="flex items-center justify-between">
@@ -280,13 +276,9 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
         </div>
       </div>
 
-      {/* ========================================================
-          VUE 1 : CATÉGORIE 3 POINTS (CONSIDÈRE UNIQUEMENT LES SPOTS)
-         ======================================================== */}
+      {/* VUE 1 : CATÉGORIE 3 POINTS (PAR SPOT UNIQUEMENT) */}
       {is3Point ? (
         <div className="space-y-4">
-          
-          {/* TERRAIN BASKET 2D AVEC LES 5 SPOTS */}
           <div className="bg-slate-850/90 border border-slate-750 p-4 rounded-3xl shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <div>
@@ -304,28 +296,21 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
               <svg viewBox="0 0 380 240" className="w-full h-auto select-none">
                 <defs>
                   <radialGradient id="hoopGlow3pt" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stop-color="#FF5722" stop-opacity="0.3" />
-                    <stop offset="100%" stop-color="#FF5722" stop-opacity="0" />
+                    <stop offset="0%" stopColor="#FF5722" stopOpacity="0.3" />
+                    <stop offset="100%" stopColor="#FF5722" stopOpacity="0" />
                   </radialGradient>
                 </defs>
 
-                {/* Traçage du terrain */}
                 <g stroke="#1E293B" strokeWidth="2" fill="none">
-                  {/* Ligne de fond */}
                   <line x1="20" y1="215" x2="360" y2="215" strokeWidth="3" />
-                  {/* Raquette */}
                   <rect x="145" y="110" width="90" height="105" />
-                  {/* Cercle LF */}
                   <circle cx="190" cy="110" r="45" strokeDasharray="4 4" />
-                  {/* Ligne 3 pts FIBA */}
                   <path d="M 45,215 L 45,155 C 45,70 110,35 190,35 C 270,35 335,70 335,155 L 335,215" strokeWidth="2.5" stroke="#334155" />
-                  {/* Panneau & Arceau */}
                   <line x1="165" y1="205" x2="215" y2="205" stroke="#F97316" strokeWidth="3" />
                   <circle cx="190" cy="195" r="10" stroke="#F97316" strokeWidth="2.5" fill="none" />
                   <circle cx="190" cy="195" r="22" fill="url(#hoopGlow3pt)" />
                 </g>
 
-                {/* 5 SPOTS INTERACTIFS (Corner D -> 45° D -> Axe -> 45° G -> Corner G) */}
                 {[
                   { name: 'Corner Droit', cx: 335, cy: 185, spotIdx: 0, labelAnchor: 'end', labelX: 320, labelY: 188 },
                   { name: '45° Droit', cx: 285, cy: 80, spotIdx: 1, labelAnchor: 'start', labelX: 295, labelY: 75 },
@@ -335,9 +320,8 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
                 ].map(({ name, cx, cy, spotIdx, labelAnchor, labelX, labelY }) => {
                   const s = spotAnalytics.spots[spotIdx];
                   const isSelected = selectedSpotIndex === spotIdx;
-                  const isHot = s.overallPct >= 50;
-                  const isGood = s.overallPct >= 40 && s.overallPct < 50;
-                  const spotColor = isHot ? '#10B981' : isGood ? '#F59E0B' : '#F97316';
+                  const spotStyling = getShootingColorClasses(s.overallPct, '3 Points', s.totalAttempted);
+                  const spotColor = spotStyling.hex;
 
                   return (
                     <g
@@ -398,47 +382,48 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
                 })}
               </svg>
 
-              {/* Légende */}
+              {/* Légende seuils 3 Points */}
               <div className="flex items-center justify-between text-[10px] text-slate-400 mt-2 px-1">
                 <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  <span>≥ 50% (Hot 🔥)</span>
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>≥ {threePtThresholds.green}% (Hot 🔥)</span>
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                  <span>40-49% (Solide)</span>
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>{threePtThresholds.amber}-{threePtThresholds.green - 1}% (Solide)</span>
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-orange-500"></span>
-                  <span>&lt; 40% (À travailler)</span>
+                  <span className="w-2 h-2 rounded-full bg-orange-500" />
+                  <span>&lt; {threePtThresholds.amber}% (À travailler)</span>
                 </span>
               </div>
             </div>
 
             {/* BOUTONS PILULES DES 5 SPOTS */}
             <div className="grid grid-cols-5 gap-1 pt-1">
-              {spotAnalytics.spots.map((s, idx) => (
-                <button
-                  key={s.name}
-                  type="button"
-                  onClick={() => {
-                    setSelectedSpotIndex(idx);
-                    setSelectedPointIndex(null);
-                  }}
-                  className={`p-1.5 rounded-xl text-center border transition active:scale-95 ${
-                    selectedSpotIndex === idx
-                      ? 'bg-orange-500/20 border-orange-500 text-white shadow'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <div className="text-[9px] font-bold truncate">{idx + 1}. {s.short}</div>
-                  <div className={`text-xs font-black font-mono mt-0.5 ${
-                    s.overallPct >= 50 ? 'text-emerald-400' : s.overallPct >= 40 ? 'text-amber-400' : 'text-orange-400'
-                  }`}>
-                    {s.overallPct}%
-                  </div>
-                </button>
-              ))}
+              {spotAnalytics.spots.map((s, idx) => {
+                const pillStyle = getShootingColorClasses(s.overallPct, '3 Points', s.totalAttempted);
+                return (
+                  <button
+                    key={s.name}
+                    type="button"
+                    onClick={() => {
+                      setSelectedSpotIndex(idx);
+                      setSelectedPointIndex(null);
+                    }}
+                    className={`p-1.5 rounded-xl text-center border transition active:scale-95 ${
+                      selectedSpotIndex === idx
+                        ? 'bg-orange-500/20 border-orange-500 text-white shadow'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <div className="text-[9px] font-bold truncate">{idx + 1}. {s.short}</div>
+                    <div className={`text-xs font-black font-mono mt-0.5 ${pillStyle.color}`}>
+                      {s.overallPct}%
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -448,7 +433,7 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
               <div className="flex items-center justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-orange-500"></span>
+                    <span className="w-2.5 h-2.5 rounded-full bg-orange-500" />
                     <h3 className="text-xs font-black uppercase tracking-wider text-white">
                       Évolution par Date : {activeSpot.name}
                     </h3>
@@ -458,7 +443,6 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
                   </p>
                 </div>
 
-                {/* TENDANCE DU SPOT */}
                 <div>
                   {activeSpot.trendDiff > 0 ? (
                     <span className="text-emerald-400 text-xs font-black font-mono flex items-center gap-0.5 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-lg">
@@ -476,19 +460,17 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
                 </div>
               </div>
 
-              {/* COURBE D'ÉVOLUTION SVG DU SPOT */}
               {spotChartPoints.length > 0 ? (
                 <div className="space-y-2.5">
                   <div className="bg-slate-900/95 border border-slate-800 rounded-2xl p-2 relative overflow-hidden">
                     <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-36 overflow-visible">
                       <defs>
                         <linearGradient id="spotGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stop-color="#F97316" stop-opacity="0.35" />
-                          <stop offset="100%" stop-color="#F97316" stop-opacity="0.0" />
+                          <stop offset="0%" stopColor="#F97316" stopOpacity="0.35" />
+                          <stop offset="100%" stopColor="#F97316" stopOpacity="0.0" />
                         </linearGradient>
                       </defs>
 
-                      {/* Repères horizontaux (0%, 25%, 50%, 75%, 100%) */}
                       {[0, 25, 50, 75, 100].map(val => {
                         const y = svgHeight - paddingY - (val / 100) * (svgHeight - paddingY * 2);
                         return (
@@ -516,12 +498,10 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
                         );
                       })}
 
-                      {/* Remplissage sous la courbe */}
                       {areaPolygonPoints && (
                         <polygon points={areaPolygonPoints} fill="url(#spotGrad)" />
                       )}
 
-                      {/* Ligne */}
                       {spotChartPoints.length > 1 && (
                         <polyline
                           fill="none"
@@ -533,7 +513,6 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
                         />
                       )}
 
-                      {/* Points individuels */}
                       {spotChartPoints.map((p, idx) => {
                         const { x, y } = getCoordinates(spotChartPoints, idx, p.percentage);
                         const isSelected = selectedPointIndex === idx || (selectedPointIndex === null && idx === spotChartPoints.length - 1);
@@ -579,7 +558,6 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
                     </svg>
                   </div>
 
-                  {/* DÉTAIL DU POINT SÉLECTIONNÉ POUR CE SPOT */}
                   {activePoint && (
                     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between text-xs">
                       <div>
@@ -596,7 +574,7 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
 
                       <div className="text-right">
                         <div className={`text-base font-black font-mono ${
-                          activePoint.percentage >= 50 ? 'text-emerald-400' : 'text-orange-400'
+                          getShootingColorClasses(activePoint.percentage, '3 Points', activePoint.total).color
                         }`}>
                           {activePoint.percentage}%
                         </div>
@@ -655,11 +633,10 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
                           const m = items.reduce((acc, it) => acc + (parseInt(it.made, 10) || 0), 0);
                           const t = items.reduce((acc, it) => acc + (parseInt(it.total, 10) || 0), 0);
                           const pct = t > 0 ? Number(((m / t) * 100).toFixed(1)) : 0;
+                          const cellColor = getShootingColorClasses(pct, '3 Points', t).color;
                           return (
                             <td key={d} className="py-2 text-center px-1">
-                              <div className={`text-[10px] font-bold ${
-                                pct >= 50 ? 'text-emerald-400' : pct >= 35 ? 'text-amber-400' : 'text-slate-400'
-                              }`}>
+                              <div className={`text-[10px] font-bold ${cellColor}`}>
                                 {m}/{t}
                               </div>
                               <div className="text-[8px] text-slate-500 font-mono">
@@ -701,21 +678,14 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
               </table>
             </div>
           </div>
-
         </div>
       ) : (
-        /* ========================================================
-            VUE 2 : AUTRES CATÉGORIES (MI-DISTANCE SANS SPOT, ETC.)
-           ======================================================== */
+        /* VUE 2 : AUTRES CATÉGORIES (MI-DISTANCE SANS SPOT, FLOTTEURS, LF, LIBRE) */
         <div className="space-y-4">
-          
-          {/* SYNTHÈSE GLOBALE NON DÉTAILLÉE PAR SPOT */}
           <div className="grid grid-cols-3 gap-2">
             <div className="bg-slate-900/90 border border-slate-800 p-3 rounded-2xl text-center">
               <div className="text-[10px] uppercase font-bold text-slate-400">Adresse</div>
-              <div className={`text-2xl font-black font-mono mt-0.5 ${
-                nonSpotStats.overallPct >= 50 ? 'text-emerald-400' : 'text-orange-400'
-              }`}>
+              <div className={`text-2xl font-black font-mono mt-0.5 ${nonSpotColor.color}`}>
                 {nonSpotStats.overallPct}%
               </div>
               <div className="text-[10px] text-slate-500 mt-0.5">
@@ -744,7 +714,6 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
             </div>
           </div>
 
-          {/* COURBE D'ÉVOLUTION CHRONOLOGIQUE */}
           <div className="bg-slate-850/90 border border-slate-750 p-4 rounded-3xl shadow-sm space-y-3">
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider text-white">
@@ -763,8 +732,8 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
                   <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-36 overflow-visible">
                     <defs>
                       <linearGradient id="nonSpotGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#F97316" stop-opacity="0.35" />
-                        <stop offset="100%" stop-color="#F97316" stop-opacity="0.0" />
+                        <stop offset="0%" stopColor="#F97316" stopOpacity="0.35" />
+                        <stop offset="100%" stopColor="#F97316" stopOpacity="0.0" />
                       </linearGradient>
                     </defs>
 
@@ -855,7 +824,6 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
                   </svg>
                 </div>
 
-                {/* Point sélectionné */}
                 {activePoint && (
                   <div className="bg-slate-900 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between text-xs">
                     <div>
@@ -870,7 +838,9 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
                     </div>
 
                     <div className="text-right">
-                      <div className="text-base font-black font-mono text-emerald-400">
+                      <div className={`text-base font-black font-mono ${
+                        getShootingColorClasses(activePoint.percentage, selectedCategory, activePoint.total).color
+                      }`}>
                         {activePoint.percentage}%
                       </div>
                       <div className="text-[9px] uppercase font-bold text-slate-500">Réussite</div>
@@ -885,36 +855,36 @@ export function ShootingStatsView({ workouts = [], activePlayer = {}, onSwitchTo
             )}
           </div>
 
-          {/* LISTE DES SÉANCES */}
           <div className="bg-slate-850/90 border border-slate-750 p-4 rounded-3xl shadow-sm space-y-2">
             <div className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
               Historique des séances ({selectedCategory})
             </div>
             <div className="space-y-1.5">
-              {nonSpotWorkouts.map(w => (
-                <div key={w.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between text-xs">
-                  <div>
-                    <div className="font-bold text-white flex items-center gap-2">
-                      <span>{w.title}</span>
-                      <span className="text-[10px] text-slate-400 font-mono">{w.date}</span>
+              {nonSpotWorkouts.map(w => {
+                const rowColor = getShootingColorClasses(w.percentage, selectedCategory, w.total || 1);
+                return (
+                  <div key={w.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between text-xs">
+                    <div>
+                      <div className="font-bold text-white flex items-center gap-2">
+                        <span>{w.title}</span>
+                        <span className="text-[10px] text-slate-400 font-mono">{w.date}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        {w.made}/{w.total} tirs
+                        {w.durationMinutes ? ` • ${w.durationMinutes} min` : ''}
+                      </div>
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">
-                      {w.made}/{w.total} tirs
-                      {w.durationMinutes ? ` • ${w.durationMinutes} min` : ''}
-                    </div>
-                  </div>
 
-                  <div className="text-right font-mono font-bold text-emerald-400 text-sm">
-                    {w.percentage}%
+                    <div className={`text-right font-mono font-bold text-sm ${rowColor.color}`}>
+                      {w.percentage}%
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
-
         </div>
       )}
-
     </div>
   );
 }

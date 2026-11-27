@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Calendar, Plus, Edit2, Trash2, Check, X, AlertTriangle } from 'lucide-react';
+import { Calendar, Plus, Edit2, Trash2, Check, X } from 'lucide-react';
 
 export function SeasonManagerModal({ onClose }) {
-  const { seasons, addSeason, updateSeason, deleteSeason, matches, currentSeason, setCurrentSeason } = useApp();
+  const { seasons, addSeason, updateSeason, deleteSeason, matches, players, currentSeason, setCurrentSeason } = useApp();
 
   const [editingSeason, setEditingSeason] = useState(null);
   const [editedName, setEditedName] = useState('');
@@ -29,14 +29,15 @@ export function SeasonManagerModal({ onClose }) {
     setIsAdding(false);
   };
 
-  const getMatchCount = (season) => {
-    return matches.filter(m => m.season === season).length;
+  const getSeasonStats = (season) => {
+    const seasonMatches = matches.filter(m => m.season === season);
+    const affectedPlayersCount = new Set(seasonMatches.map(m => m.playerId).filter(Boolean)).size;
+    return { count: seasonMatches.length, affectedPlayersCount };
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-150 modal-safe-overlay">
       <div className="bg-slate-900 border border-slate-750 w-full max-w-sm rounded-3xl p-5 shadow-2xl flex flex-col max-h-[85vh]">
-        {/* En-tête */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-3">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center text-orange-400">
@@ -56,7 +57,6 @@ export function SeasonManagerModal({ onClose }) {
           </button>
         </div>
 
-        {/* Formulaire ajout nouvelle saison */}
         {isAdding ? (
           <form onSubmit={handleAddNew} className="mb-3 p-2.5 bg-slate-850 border border-orange-500/40 rounded-2xl animate-in fade-in duration-150">
             <label className="text-[10px] font-bold uppercase text-orange-400 block mb-1">
@@ -100,10 +100,9 @@ export function SeasonManagerModal({ onClose }) {
           </button>
         )}
 
-        {/* Liste des saisons */}
         <div className="space-y-2 overflow-y-auto flex-1 pr-0.5">
           {seasons.map(season => {
-            const matchCount = getMatchCount(season);
+            const { count: matchCount, affectedPlayersCount } = getSeasonStats(season);
             const isEditingThis = editingSeason === season;
             const isCurrent = currentSeason === season;
 
@@ -163,6 +162,7 @@ export function SeasonManagerModal({ onClose }) {
                         </div>
                         <span className="text-[10px] text-slate-400 block mt-0.5">
                           {matchCount} match{matchCount > 1 ? 's' : ''} associé{matchCount > 1 ? 's' : ''}
+                          {players.length > 1 && affectedPlayersCount > 1 ? ` (${affectedPlayersCount} profils)` : ''}
                         </span>
                       </button>
                     </div>
@@ -186,7 +186,7 @@ export function SeasonManagerModal({ onClose }) {
                             ? 'text-slate-600 cursor-not-allowed'
                             : 'text-slate-400 hover:text-red-400 hover:bg-red-500/10'
                         }`}
-                        title={seasons.length <= 1 ? "Impossible de supprimer la dernière saison" : "Supprimer la saison"}
+                        title={seasons.length <= 1 ? 'Impossible de supprimer la dernière saison' : 'Supprimer la saison'}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

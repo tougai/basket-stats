@@ -1,8 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { UserPlus, Edit3, Trash2, Check, Upload, Share2, QrCode, Shield, Award, Users, Copy, CheckCheck, X, Camera, RotateCw } from 'lucide-react';
-import { exportBackupJSON } from '../../utils/exportExcel';
+import {
+  UserPlus,
+  Edit3,
+  Trash2,
+  Upload,
+  Share2,
+  QrCode,
+  Copy,
+  CheckCheck,
+  X,
+  Camera,
+  RotateCw,
+  Undo2
+} from 'lucide-react';
+import { shareOrDownloadBackup } from '../../utils/storageUtils';
 import { compressImageFile } from '../../utils/imageUtils';
+import { ImportBackupModal } from '../Common/ImportBackupModal';
 import QRCode from 'qrcode';
 
 const PUBLIC_APP_URL = 'https://tougai.github.io/basket-stats/';
@@ -10,7 +24,6 @@ const PUBLIC_APP_URL = 'https://tougai.github.io/basket-stats/';
 export function ProfileManager() {
   const {
     players,
-    activePlayer,
     activePlayerId,
     setActivePlayerId,
     addPlayer,
@@ -19,7 +32,10 @@ export function ProfileManager() {
     matches,
     workouts,
     seasons,
-    importBackupData,
+    backupMeta,
+    markBackupCompleted,
+    hasSafetySnapshot,
+    restoreSafetySnapshot,
     resetAllData
   } = useApp();
 
@@ -28,8 +44,13 @@ export function ProfileManager() {
   const [showQrModal, setShowQrModal] = useState(false);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const [pendingImport, setPendingImport] = useState(null);
 
-  // Déterminer l'URL publique officielle (propre, sans paramètre query)
+  const isIosSafariNotStandalone =
+    typeof window !== 'undefined' &&
+    /iPhone|iPad|iPod/i.test(window.navigator.userAgent || '') &&
+    !window.navigator.standalone;
+
   const shareUrl = typeof window !== 'undefined' && !window.location.origin.includes('localhost')
     ? `${window.location.origin}${window.location.pathname}`
     : PUBLIC_APP_URL;
@@ -91,7 +112,7 @@ export function ProfileManager() {
     try {
       const compressed = await compressImageFile(file, 200, 0.82);
       setFormData(prev => ({ ...prev, photoUrl: compressed }));
-    } catch (err) {
+    } catch {
       alert('Erreur lors du traitement de la photo.');
     }
   };
@@ -120,21 +141,34 @@ export function ProfileManager() {
     reader.onload = (event) => {
       try {
         const json = JSON.parse(event.target.result);
-        if (importBackupData(json)) {
-          alert('✅ Données importées avec succès !');
-        } else {
-          alert('Format de fichier invalide.');
-        }
-      } catch (err) {
+        setPendingImport({ data: json, fileName: file.name });
+      } catch {
         alert('Erreur lors de la lecture du fichier JSON.');
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
+
+  const handleBackupClick = async () => {
+    const res = await shareOrDownloadBackup({ players, matches, workouts, seasons });
+    if (!res?.cancelled) {
+      markBackupCompleted();
+    }
+  };
+
+  const formattedLastBackup = backupMeta?.lastBackupAt
+    ? new Date(backupMeta.lastBackupAt).toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      })
+    : 'Jamais exportée';
 
   return (
     <div className="space-y-4 pb-24 max-w-md mx-auto select-none">
-      {/* 1. EN-TÊTE DU GESTIONNAIRE DE PROFILS */}
+      {/* 1. PROFILS & FRATRIES */}
       <div className="bg-slate-850/80 border border-slate-750 p-4 rounded-3xl shadow-sm">
         <div className="flex items-center justify-between mb-3">
           <div>
@@ -156,7 +190,6 @@ export function ProfileManager() {
           </button>
         </div>
 
-        {/* LISTE DES CARTES JOUEURS */}
         <div className="space-y-2.5">
           {players.map(p => {
             const isActive = p.id === activePlayerId;
@@ -238,13 +271,13 @@ export function ProfileManager() {
         </div>
       </div>
 
-      {/* 2. PARTAGE & TRANSMISSION AUX AUTRES PARENTS */}
+      {/* 2. SAUVEGARDE, PARTAGE & HORS-LIGNE */}
       <div className="bg-slate-850/80 border border-slate-750 p-4 rounded-3xl shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Share2 className="w-4 h-4 text-orange-400" />
             <h3 className="text-xs font-bold uppercase tracking-wider text-white">
-              Partager l'application
+              Sauvegarde & Partage
             </h3>
           </div>
 
@@ -253,12 +286,27 @@ export function ProfileManager() {
           </span>
         </div>
 
-        <p className="text-xs text-slate-400 leading-relaxed">
-          Cette application fonctionne 100% hors-ligne. Les données restent strictement privées sur votre smartphone.
-          Partagez le lien avec les autres parents de l'équipe pour qu'ils puissent suivre leurs propres enfants au gymnase !
-        </p>
+        {/* Santé de sauvegarde */}
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-2.5 px-3 flex items-center justify-between text-[11px]">
+          <div>
+            <span className="text-slate-400">Dernière sauvegarde : </span>
+            <strong className="text-white font-mono">{formattedLastBackup}</strong>
+          </div>
+          <span className={`font-mono font-bold px-2 py-0.5 rounded-lg ${
+            (backupMeta?.changesSinceBackup || 0) >= 3
+              ? 'bg-amber-500/20 text-amber-300'
+              : 'bg-emerald-500/15 text-emerald-400'
+          }`}>
+            {backupMeta?.changesSinceBackup || 0} modif(s)
+          </span>
+        </div>
 
-        {/* Affichage direct de l'URL avec bouton Copier */}
+        {isIosSafariNotStandalone && (
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-2.5 text-[11px] text-amber-200 leading-relaxed">
+            💡 <strong>Astuce iPhone :</strong> Ajoutez l'app sur votre écran d'accueil pour protéger vos données locales des nettoyages automatiques de Safari et en faire une copie de secours iCloud/Fichiers régulièrement.
+          </div>
+        )}
+
         <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-2xl p-1.5 px-3">
           <span className="text-xs font-mono text-slate-300 truncate flex-1 select-all">
             {shareUrl}
@@ -286,7 +334,6 @@ export function ProfileManager() {
           </button>
         </div>
 
-        {/* Boutons d'action : Partager + QR Code + Export JSON */}
         <div className="grid grid-cols-3 gap-2 pt-1">
           <button
             type="button"
@@ -320,34 +367,45 @@ export function ProfileManager() {
 
           <button
             type="button"
-            onClick={() => exportBackupJSON({ players, matches, workouts, seasons })}
+            onClick={handleBackupClick}
             className="py-2.5 bg-slate-800 hover:bg-slate-750 active:scale-95 text-slate-300 font-bold text-xs rounded-xl border border-slate-700 flex items-center justify-center gap-1.5 transition"
-            title="Exporter Sauvegarde JSON"
+            title="Exporter / Partager Sauvegarde JSON"
           >
             <span>💾 Backup</span>
           </button>
         </div>
 
-        {/* Guide installation PWA */}
         <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 text-xs space-y-2 mt-2">
           <div className="font-bold text-white flex items-center gap-1.5">
             <span>📲 Installer sur votre écran d'accueil :</span>
           </div>
           <div className="text-slate-300 space-y-1.5 text-[11px] leading-relaxed">
             <p>
-              <strong className="text-orange-400">🍎 Sur iPhone :</strong> Ouvrez obligatoirement le lien dans <span className="font-bold text-white">Safari</span> (pas dans Chrome ni WhatsApp). Appuyez sur le bouton <strong>Partager</strong> (carré avec flèche vers le haut), puis faites défiler vers le bas et appuyez sur <strong>« Sur l'écran d'accueil »</strong> ➕.
+              <strong className="text-orange-400">🍎 Sur iPhone :</strong> Ouvrez le lien dans <span className="font-bold text-white">Safari</span>. Appuyez sur <strong>Partager</strong> puis sur <strong>« Sur l'écran d'accueil »</strong> ➕.
             </p>
             <p>
-              <strong className="text-emerald-400">🤖 Sur Android :</strong> Dans <strong>Chrome</strong>, appuyez sur les 3 points en haut à droite $\rightarrow$ <strong>« Installer l'application »</strong>.
+              <strong className="text-emerald-400">🤖 Sur Android :</strong> Dans <strong>Chrome</strong>, appuyez sur les 3 points en haut à droite ➔ <strong>« Installer l'application »</strong>.
             </p>
           </div>
         </div>
 
-        {/* Import JSON & Réinitialisation */}
+        {/* Snapshot annulation si disponible */}
+        {hasSafetySnapshot && (
+          <button
+            type="button"
+            onClick={restoreSafetySnapshot}
+            className="w-full py-2 px-3 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 rounded-xl text-xs font-bold text-emerald-300 flex items-center justify-center gap-1.5 transition"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+            <span>Annuler le dernier remplacement (Copie de secours)</span>
+          </button>
+        )}
+
+        {/* Import JSON & Rechargement & Réinitialisation */}
         <div className="border-t border-slate-800/80 pt-2.5 flex items-center justify-between text-xs text-slate-400">
           <label className="cursor-pointer text-orange-400 hover:text-orange-300 font-bold flex items-center gap-1">
             <Upload className="w-3.5 h-3.5" />
-            <span>Restaurer JSON</span>
+            <span>Importer JSON</span>
             <input
               type="file"
               accept=".json"
@@ -369,7 +427,7 @@ export function ProfileManager() {
           <button
             type="button"
             onClick={() => {
-              if (confirm('Voulez-vous réinitialiser l\'application ? Toutes les données actuelles seront effacées pour repartir d\'une page vierge. Pensez à faire une sauvegarde JSON au préalable !')) {
+              if (confirm('Voulez-vous réinitialiser l\'application ? Une copie de secours locale temporaire sera gardée, mais pensez à faire un Backup JSON avant !')) {
                 resetAllData();
               }
             }}
@@ -382,7 +440,16 @@ export function ProfileManager() {
         </div>
       </div>
 
-      {/* MODAL QR CODE À FLASHER AU GYMNASE */}
+      {/* MODAL APERÇU SMART MERGE */}
+      {pendingImport && (
+        <ImportBackupModal
+          incomingData={pendingImport.data}
+          fileName={pendingImport.fileName}
+          onClose={() => setPendingImport(null)}
+        />
+      )}
+
+      {/* MODAL QR CODE */}
       {showQrModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200 modal-safe-overlay">
           <div className="bg-slate-900 border border-slate-750 w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl relative">
@@ -405,7 +472,6 @@ export function ProfileManager() {
               Pointez l'appareil photo du smartphone d'un parent pour ouvrir directement l'application !
             </p>
 
-            {/* Image QR Code générée */}
             {qrCodeDataUrl ? (
               <div className="bg-white p-4 rounded-2xl inline-block mx-auto shadow-xl">
                 <img src={qrCodeDataUrl} alt="QR Code" className="w-56 h-56 mx-auto" />
@@ -440,7 +506,6 @@ export function ProfileManager() {
             </h3>
 
             <form onSubmit={handleSubmit} className="space-y-3">
-              {/* Photo / Avatar du joueur */}
               <div className="flex items-center gap-3.5 p-2.5 bg-slate-850/80 rounded-2xl border border-slate-750">
                 <div className="relative w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white font-mono font-black text-lg shadow-md overflow-hidden shrink-0">
                   {formData.photoUrl ? (

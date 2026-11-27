@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Target, X, Check, Clock, Calendar } from 'lucide-react';
+import { getShootingColorClasses } from '../../utils/formulas';
+import { Target, X, Check } from 'lucide-react';
 
 export function EditWorkoutModal({ workout, onClose }) {
   const { updateWorkout } = useApp();
@@ -12,8 +13,10 @@ export function EditWorkoutModal({ workout, onClose }) {
   const [durationMinutes, setDurationMinutes] = useState(workout.durationMinutes || 15);
   const [notes, setNotes] = useState(workout.notes || '');
 
-  const total = (parseInt(made) || 0) + (parseInt(missed) || 0);
-  const percentage = total > 0 ? Number((((parseInt(made) || 0) / total) * 100).toFixed(1)) : 0;
+  const total = (parseInt(made, 10) || 0) + (parseInt(missed, 10) || 0);
+  const percentage = total > 0 ? Number((((parseInt(made, 10) || 0) / total) * 100).toFixed(1)) : 0;
+  const category = workout.category || (title.includes('3') ? '3 Points' : 'Mi-distance');
+  const styling = getShootingColorClasses(percentage, category, total);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -24,13 +27,14 @@ export function EditWorkoutModal({ workout, onClose }) {
 
     updateWorkout(workout.id, {
       title: title.trim() || 'Séance de shoot',
-      category: workout.category || (title.includes('3') ? '3 Points' : 'Mi-distance'),
+      category,
+      spot: workout.spot || null,
       date: date.trim() || new Date().toLocaleDateString('fr-FR'),
-      made: parseInt(made) || 0,
-      missed: parseInt(missed) || 0,
+      made: parseInt(made, 10) || 0,
+      missed: parseInt(missed, 10) || 0,
       total,
       percentage,
-      durationMinutes: parseInt(durationMinutes) || 0,
+      durationMinutes: parseInt(durationMinutes, 10) || 0,
       notes: notes.trim(),
       spots: workout.spots || []
     });
@@ -41,7 +45,6 @@ export function EditWorkoutModal({ workout, onClose }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-150 modal-safe-overlay">
       <div className="bg-slate-900 border border-slate-750 w-full max-w-sm rounded-3xl p-5 shadow-2xl flex flex-col max-h-[85vh]">
-        {/* En-tête */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-3">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
@@ -61,9 +64,7 @@ export function EditWorkoutModal({ workout, onClose }) {
           </button>
         </div>
 
-        {/* Formulaire */}
         <form onSubmit={handleSubmit} className="space-y-3 flex-1 overflow-y-auto pr-0.5 text-xs">
-          {/* Titre atelier */}
           <div>
             <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
               Atelier / Type de séance :
@@ -77,7 +78,6 @@ export function EditWorkoutModal({ workout, onClose }) {
             />
           </div>
 
-          {/* Date & Durée */}
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
@@ -106,7 +106,6 @@ export function EditWorkoutModal({ workout, onClose }) {
             </div>
           </div>
 
-          {/* Tirs réussis et manqués */}
           <div className="grid grid-cols-2 gap-2 p-3 bg-slate-850/80 rounded-2xl border border-slate-800">
             <div>
               <label className="text-[10px] font-black uppercase text-emerald-400 block mb-1">
@@ -134,22 +133,14 @@ export function EditWorkoutModal({ workout, onClose }) {
               />
             </div>
 
-            {/* Total & Pourcentage calculé */}
             <div className="col-span-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
               <span className="text-slate-400 font-bold">Total : {total} tirs</span>
-              <span className={`font-mono font-black px-2 py-0.5 rounded-lg border ${
-                percentage >= 70
-                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                  : percentage >= 50
-                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                  : 'bg-red-500/15 text-red-400 border-red-500/30'
-              }`}>
+              <span className={`font-mono font-black px-2 py-0.5 rounded-lg border ${styling.badge}`}>
                 {percentage}% de réussite
               </span>
             </div>
           </div>
 
-          {/* Remarques */}
           <div>
             <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
               Remarques / Sensations :

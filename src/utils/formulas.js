@@ -1,39 +1,173 @@
 /**
  * Formules de calcul basketball conformes au modèle Google Sheets
+ * et métriques avancées d'adresse aux tirs.
  */
 
 /**
  * Calcule le total des points marqués
  */
 export function calculatePoints(pts2Made = 0, pts3Made = 0, ftMade = 0) {
-  const p2 = parseInt(pts2Made) || 0;
-  const p3 = parseInt(pts3Made) || 0;
-  const ft = parseInt(ftMade) || 0;
+  const p2 = parseInt(pts2Made, 10) || 0;
+  const p3 = parseInt(pts3Made, 10) || 0;
+  const ft = parseInt(ftMade, 10) || 0;
   return (p2 * 2) + (p3 * 3) + ft;
 }
 
 /**
- * Analyse une chaîne de résultat (ex: "73-44 W", "61-62 L", "75-60")
+ * Formate le score d'un match ("73-44 W", "59-72 L", "24-24 N")
+ */
+export function formatMatchResult(teamScore, oppScore) {
+  const hasTeam = teamScore !== '' && teamScore !== null && teamScore !== undefined;
+  const hasOpp = oppScore !== '' && oppScore !== null && oppScore !== undefined;
+  if (!hasTeam && !hasOpp) return '';
+
+  const t = parseInt(teamScore, 10) || 0;
+  const o = parseInt(oppScore, 10) || 0;
+  if (t === 0 && o === 0) return '';
+
+  const outcome = t > o ? 'W' : t < o ? 'L' : 'N';
+  return `${t}-${o} ${outcome}`;
+}
+
+/**
+ * Analyse une chaîne de résultat (ex: "73-44 W", "61-62 L", "24-24 N")
  */
 export function parseResult(resultStr = '') {
   if (!resultStr || typeof resultStr !== 'string') {
-    return { teamScore: 0, opponentScore: 0, isWin: null, raw: '' };
+    return { teamScore: 0, opponentScore: 0, isWin: null, isDraw: false, raw: '' };
   }
 
   const clean = resultStr.trim();
-  const match = clean.match(/^(\d+)\s*[-/]\s*(\d+)(?:\s*([WLwl]))?/);
+  const match = clean.match(/^(\d+)\s*[-/]\s*(\d+)(?:\s*([WLNDwlnd]))?/);
   if (!match) {
-    return { teamScore: 0, opponentScore: 0, isWin: null, raw: clean };
+    return { teamScore: 0, opponentScore: 0, isWin: null, isDraw: false, raw: clean };
   }
 
-  const teamScore = parseInt(match[1]) || 0;
-  const opponentScore = parseInt(match[2]) || 0;
-  let isWin = teamScore > opponentScore;
-  if (match[3]) {
-    isWin = match[3].toUpperCase() === 'W';
+  const teamScore = parseInt(match[1], 10) || 0;
+  const opponentScore = parseInt(match[2], 10) || 0;
+  const letter = match[3] ? match[3].toUpperCase() : null;
+
+  let isWin = null;
+  let isDraw = false;
+
+  if (letter === 'W') {
+    isWin = true;
+  } else if (letter === 'L') {
+    isWin = false;
+  } else if (letter === 'N' || letter === 'D') {
+    isWin = null;
+    isDraw = true;
+  } else if (teamScore > 0 || opponentScore > 0) {
+    if (teamScore > opponentScore) isWin = true;
+    else if (teamScore < opponentScore) isWin = false;
+    else isDraw = true;
   }
 
-  return { teamScore, opponentScore, isWin, raw: clean };
+  return { teamScore, opponentScore, isWin, isDraw, raw: clean };
+}
+
+/**
+ * Détermine l'état de participation d'un joueur sur un match :
+ * - 'played' : temps de jeu saisi (> 0 min)
+ * - 'pending_minutes' : match joué (stats saisies), temps de jeu officiel en attente (0 min)
+ * - 'absent' : joueur absent / pas joué
+ */
+export function getMatchPlayStatus(match = {}) {
+  if (!match) return 'absent';
+  if (match.didNotPlay === true) return 'absent';
+
+  const minutes = parseInt(match.minutes, 10) || 0;
+  if (minutes > 0) return 'played';
+
+  const hasStats =
+    (parseInt(match.points, 10) || 0) > 0 ||
+    (parseInt(match.pts2Made, 10) || 0) > 0 ||
+    (parseInt(match.pts3Made, 10) || 0) > 0 ||
+    (parseInt(match.ftMade, 10) || 0) > 0 ||
+    (parseInt(match.pts2Missed, 10) || 0) > 0 ||
+    (parseInt(match.pts3Missed, 10) || 0) > 0 ||
+    (parseInt(match.ftMissed, 10) || 0) > 0 ||
+    (parseInt(match.reb, 10) || 0) > 0 ||
+    (parseInt(match.dreb, 10) || 0) > 0 ||
+    (parseInt(match.ast, 10) || 0) > 0 ||
+    (parseInt(match.stl, 10) || 0) > 0 ||
+    (parseInt(match.def, 10) || 0) > 0 ||
+    (parseInt(match.pf, 10) || 0) > 0;
+
+  return hasStats ? 'pending_minutes' : 'absent';
+}
+
+/**
+ * Indique si les tirs manqués ont été suivis sur ce match.
+ * Important : les 29 matchs historiques n'ont pas ces champs et retournent false.
+ */
+export function hasTrackedShots(match = {}) {
+  if (!match) return false;
+  if (match.shotsTracked === true) return true;
+  return (
+    (match.pts2Missed !== undefined && match.pts2Missed !== null) ||
+    (match.pts3Missed !== undefined && match.pts3Missed !== null) ||
+    (match.ftMissed !== undefined && match.ftMissed !== null)
+  );
+}
+
+/**
+ * Calcule les statistiques détaillées d'adresse aux tirs pour un match
+ */
+export function calculateMatchShootingStats(match = {}) {
+  const tracked = hasTrackedShots(match);
+  const pts2Made = parseInt(match?.pts2Made, 10) || 0;
+  const pts3Made = parseInt(match?.pts3Made, 10) || 0;
+  const ftMade = parseInt(match?.ftMade, 10) || 0;
+
+  const pts2Missed = tracked ? (parseInt(match?.pts2Missed, 10) || 0) : 0;
+  const pts3Missed = tracked ? (parseInt(match?.pts3Missed, 10) || 0) : 0;
+  const ftMissed = tracked ? (parseInt(match?.ftMissed, 10) || 0) : 0;
+
+  const pts2Att = pts2Made + pts2Missed;
+  const pts3Att = pts3Made + pts3Missed;
+  const ftAtt = ftMade + ftMissed;
+
+  const fgMade = pts2Made + pts3Made;
+  const fgAtt = pts2Att + pts3Att;
+  const totalMissed = tracked ? (pts2Missed + pts3Missed + ftMissed) : 0;
+
+  const pct = (made, att) => (!tracked || att <= 0) ? null : Number(((made / att) * 100).toFixed(1));
+
+  const pts = (match?.points !== undefined && match?.points !== null && match?.points !== '')
+    ? (parseInt(match.points, 10) || 0)
+    : calculatePoints(pts2Made, pts3Made, ftMade);
+
+  const efgPct = (!tracked || fgAtt <= 0)
+    ? null
+    : Number((((fgMade + 0.5 * pts3Made) / fgAtt) * 100).toFixed(1));
+
+  const tsDenom = 2 * (fgAtt + 0.44 * ftAtt);
+  const tsPct = (!tracked || tsDenom <= 0)
+    ? null
+    : Number(((pts / tsDenom) * 100).toFixed(1));
+
+  return {
+    tracked,
+    fgMade,
+    fgAtt,
+    fgPct: pct(fgMade, fgAtt),
+    pts2Made,
+    pts2Missed,
+    pts2Att,
+    pts2Pct: pct(pts2Made, pts2Att),
+    pts3Made,
+    pts3Missed,
+    pts3Att,
+    pts3Pct: pct(pts3Made, pts3Att),
+    ftMade,
+    ftMissed,
+    ftAtt,
+    ftPct: pct(ftMade, ftAtt),
+    efgPct,
+    tsPct,
+    totalMissed
+  };
 }
 
 /**
@@ -80,33 +214,51 @@ export function calculateValeurAjoutee(points = 0, teamScore = 0, minutes = 0, m
 }
 
 /**
- * Calcule l'évaluation (Efficiency simplifiée du modèle)
+ * Lit les points d'un match de manière fiable (accepte 0 explicite)
+ */
+function resolveMatchPoints(match = {}) {
+  if (match.points !== undefined && match.points !== null && match.points !== '') {
+    return parseInt(match.points, 10) || 0;
+  }
+  return calculatePoints(match.pts2Made, match.pts3Made, match.ftMade);
+}
+
+/**
+ * Calcule l'évaluation (Efficiency simplifiée du modèle historique)
  * Formule : Points + RebTot + AST + STL + DEF - PF
  */
 export function calculateEfficiency(match = {}) {
-  const pts = parseInt(match.points) || calculatePoints(match.pts2Made, match.pts3Made, match.ftMade);
-  const reb = parseInt(match.reb) || 0;
-  const ast = parseInt(match.ast) || 0;
-  const stl = parseInt(match.stl) || 0;
-  const def = parseInt(match.def) || 0;
-  const pf = parseInt(match.pf) || 0;
+  const pts = resolveMatchPoints(match);
+  const reb = parseInt(match.reb, 10) || 0;
+  const ast = parseInt(match.ast, 10) || 0;
+  const stl = parseInt(match.stl, 10) || 0;
+  const def = parseInt(match.def, 10) || 0;
+  const pf = parseInt(match.pf, 10) || 0;
 
   return pts + reb + ast + stl + def - pf;
 }
 
 /**
- * Calcule le Quick Score
- * Formule du tableur : Points + RebTot + (AST * 2) + (STL * 2) + (DEF * 2) - PF
- * Normalisé sur une base de 40 minutes (format standard) pour ne pas pénaliser
- * les formats de match réduits (ex: tournois 20 min ou jeunes 32 min vs 40 min).
+ * Calcule l'évaluation FIBA réelle (déduisant les tirs manqués) lorsque suivis
+ */
+export function calculateFibaEvaluation(match = {}) {
+  if (!hasTrackedShots(match)) return null;
+  const shooting = calculateMatchShootingStats(match);
+  return calculateEfficiency(match) - shooting.totalMissed;
+}
+
+/**
+ * Calcule le Quick Score (Option A : formule historique conservée pour comparabilité)
+ * Formule : Points + RebTot + (AST * 2) + (STL * 2) + (DEF * 2) - PF
+ * Normalisé sur une base de 40 minutes.
  */
 export function calculateQuickScore(match = {}, baseDuration = 40) {
-  const pts = parseInt(match.points) || calculatePoints(match.pts2Made, match.pts3Made, match.ftMade);
-  const reb = parseInt(match.reb) || 0;
-  const ast = parseInt(match.ast) || 0;
-  const stl = parseInt(match.stl) || 0;
-  const def = parseInt(match.def) || 0;
-  const pf = parseInt(match.pf) || 0;
+  const pts = resolveMatchPoints(match);
+  const reb = parseInt(match.reb, 10) || 0;
+  const ast = parseInt(match.ast, 10) || 0;
+  const stl = parseInt(match.stl, 10) || 0;
+  const def = parseInt(match.def, 10) || 0;
+  const pf = parseInt(match.pf, 10) || 0;
 
   const rawScore = pts + reb + (ast * 2) + (stl * 2) + (def * 2) - pf;
 
@@ -115,15 +267,16 @@ export function calculateQuickScore(match = {}, baseDuration = 40) {
     return rawScore;
   }
 
-  // Normalisation au format standard (40 min)
   return Math.round(rawScore * (baseDuration / matchDuration));
 }
 
 /**
  * Détermine la catégorie de performance d'après le Quick Score
+ * et l'état de participation du match.
  */
-export function getCategory(quickScore = 0, minutes = 1) {
-  if (minutes === 0) {
+export function getCategory(quickScore = 0, minutes = 1, match = null) {
+  const status = match ? getMatchPlayStatus(match) : ((parseInt(minutes, 10) || 0) === 0 ? 'absent' : 'played');
+  if (status === 'absent') {
     return {
       label: 'Pas joué',
       emoji: '⚪',
@@ -133,7 +286,7 @@ export function getCategory(quickScore = 0, minutes = 1) {
     };
   }
 
-  const qs = parseInt(quickScore) || 0;
+  const qs = parseInt(quickScore, 10) || 0;
 
   if (qs <= 10) {
     return {
@@ -182,28 +335,90 @@ export function getCategory(quickScore = 0, minutes = 1) {
 }
 
 /**
+ * Retourne les seuils de couleur adaptés à la discipline de tir
+ */
+export function getShootingThresholds(category = '') {
+  const norm = String(category || '').toLowerCase();
+  if (norm.includes('3')) {
+    return { green: 45, amber: 35 };
+  }
+  if (norm.includes('lancer') || norm === 'lf' || norm === 'ft') {
+    return { green: 75, amber: 60 };
+  }
+  if (
+    norm.includes('mi-distance') ||
+    norm.includes('flotteur') ||
+    norm.includes('floater') ||
+    norm.includes('2') ||
+    norm === 'fg'
+  ) {
+    return { green: 55, amber: 40 };
+  }
+  return { green: 60, amber: 45 };
+}
+
+/**
+ * Retourne les classes Tailwind et couleur hex selon le % et la catégorie de tir
+ */
+export function getShootingColorClasses(percentage = 0, category = '', total = 5) {
+  const pct = parseFloat(percentage) || 0;
+  const { green, amber } = getShootingThresholds(category);
+
+  if (total < 1) {
+    return {
+      color: 'text-slate-400',
+      badge: 'bg-slate-800 text-slate-300 border-slate-700',
+      bar: 'from-slate-600 to-slate-500',
+      hex: '#94A3B8',
+      tier: 'neutral'
+    };
+  }
+
+  if (pct >= green) {
+    return {
+      color: 'text-emerald-400',
+      badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+      bar: 'from-emerald-500 to-teal-400',
+      hex: '#10B981',
+      tier: 'hot'
+    };
+  }
+  if (pct >= amber) {
+    return {
+      color: 'text-amber-400',
+      badge: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+      bar: 'from-amber-500 to-orange-400',
+      hex: '#F59E0B',
+      tier: 'solid'
+    };
+  }
+  return {
+    color: 'text-rose-400',
+    badge: 'bg-red-500/15 text-red-400 border-red-500/30',
+    bar: 'from-red-500 to-rose-400',
+    hex: '#F97316',
+    tier: 'work'
+  };
+}
+
+/**
  * Calcule les statistiques d'un ensemble de tirs d'entraînement
  */
-export function calculateShootingAccuracy(made = 0, missed = 0) {
-  const m = parseInt(made) || 0;
-  const miss = parseInt(missed) || 0;
+export function calculateShootingAccuracy(made = 0, missed = 0, category = '') {
+  const m = parseInt(made, 10) || 0;
+  const miss = parseInt(missed, 10) || 0;
   const total = m + miss;
   const percentage = total > 0 ? Math.round((m / total) * 1000) / 10 : 0;
 
-  let color = 'text-slate-400';
-  let badge = 'bg-slate-800 text-slate-300';
-  if (total >= 5) {
-    if (percentage >= 70) {
-      color = 'text-emerald-400';
-      badge = 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
-    } else if (percentage >= 50) {
-      color = 'text-amber-400';
-      badge = 'bg-amber-500/20 text-amber-400 border-amber-500/30';
-    } else {
-      color = 'text-red-400';
-      badge = 'bg-red-500/20 text-red-400 border-red-500/30';
-    }
-  }
+  const styling = getShootingColorClasses(percentage, category, total);
 
-  return { made: m, missed: miss, total, percentage, color, badge };
+  return {
+    made: m,
+    missed: miss,
+    total,
+    percentage,
+    color: styling.color,
+    badge: styling.badge,
+    bar: styling.bar
+  };
 }

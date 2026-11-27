@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
-import { UserPlus, Upload, ShieldCheck, Sparkles, ArrowRight, Camera, Trash2 } from 'lucide-react';
+import { UserPlus, Upload, ShieldCheck, ArrowRight, Camera, Trash2 } from 'lucide-react';
 import { compressImageFile } from '../../utils/imageUtils';
+import { ImportBackupModal } from '../Common/ImportBackupModal';
 
 export function WelcomeOnboarding() {
-  const { addPlayer, importBackupData, loadQuentinData } = useApp();
+  const { addPlayer, loadQuentinData } = useApp();
 
   const [formData, setFormData] = useState({
     name: '',
@@ -17,15 +18,19 @@ export function WelcomeOnboarding() {
   });
 
   const [secretTapCount, setSecretTapCount] = useState(0);
+  const [pendingImport, setPendingImport] = useState(null);
+  const tapTimerRef = useRef(null);
 
   const handleSecretTap = () => {
     const next = secretTapCount + 1;
+    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+
     if (next >= 5) {
       setSecretTapCount(0);
       loadQuentinData();
     } else {
       setSecretTapCount(next);
-      setTimeout(() => setSecretTapCount(0), 3000);
+      tapTimerRef.current = setTimeout(() => setSecretTapCount(0), 2500);
     }
   };
 
@@ -35,7 +40,7 @@ export function WelcomeOnboarding() {
     try {
       const compressed = await compressImageFile(file, 200, 0.82);
       setFormData(prev => ({ ...prev, photoUrl: compressed }));
-    } catch (err) {
+    } catch {
       alert('Erreur lors du traitement de la photo.');
     }
   };
@@ -68,23 +73,18 @@ export function WelcomeOnboarding() {
     reader.onload = (event) => {
       try {
         const json = JSON.parse(event.target.result);
-        if (importBackupData(json)) {
-          // Import réussi, la page d'accueil basculera automatiquement
-        } else {
-          alert('Format de sauvegarde invalide.');
-        }
-      } catch (err) {
+        setPendingImport({ data: json, fileName: file.name });
+      } catch {
         alert('Erreur lors de la lecture du fichier JSON.');
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   return (
     <div className="space-y-4 max-w-md mx-auto select-none animate-in fade-in zoom-in-95 duration-200">
-      {/* 1. CARTE DE BIENVENUE */}
       <div className="bg-slate-850/90 border border-slate-750 p-5 rounded-3xl shadow-xl text-center relative overflow-hidden">
-        {/* Halo décoratif subtil */}
         <div className="absolute -top-12 -left-12 w-32 h-32 bg-orange-500/10 rounded-full blur-2xl pointer-events-none" />
         <div className="absolute -bottom-12 -right-12 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
 
@@ -115,7 +115,6 @@ export function WelcomeOnboarding() {
         </div>
       </div>
 
-      {/* 2. FORMULAIRE DE CRÉATION DU PREMIER JOUEUR */}
       <form
         onSubmit={handleSubmit}
         className="bg-slate-850/90 border border-slate-750 p-4 sm:p-5 rounded-3xl shadow-lg space-y-3.5"
@@ -134,7 +133,6 @@ export function WelcomeOnboarding() {
           </div>
         </div>
 
-        {/* Photo / Avatar facultatif */}
         <div className="flex items-center gap-3.5 p-2 bg-slate-900/80 rounded-2xl border border-slate-800">
           <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white font-mono font-black text-sm shadow-md overflow-hidden shrink-0">
             {formData.photoUrl ? (
@@ -173,7 +171,6 @@ export function WelcomeOnboarding() {
         </div>
 
         <div className="grid grid-cols-3 gap-2.5">
-          {/* Prénom */}
           <div className="col-span-2">
             <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
               Prénom de l'enfant *
@@ -189,7 +186,6 @@ export function WelcomeOnboarding() {
             />
           </div>
 
-          {/* Numéro de maillot */}
           <div>
             <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
               N° Maillot
@@ -205,7 +201,6 @@ export function WelcomeOnboarding() {
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
-          {/* Équipe / Catégorie */}
           <div>
             <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
               Équipe / Catégorie
@@ -219,7 +214,6 @@ export function WelcomeOnboarding() {
             />
           </div>
 
-          {/* Club */}
           <div>
             <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
               Club
@@ -235,7 +229,6 @@ export function WelcomeOnboarding() {
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
-          {/* Poste */}
           <div>
             <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
               Poste (facultatif)
@@ -254,7 +247,6 @@ export function WelcomeOnboarding() {
             </select>
           </div>
 
-          {/* Main dominante */}
           <div>
             <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
               Main dominante
@@ -270,7 +262,6 @@ export function WelcomeOnboarding() {
           </div>
         </div>
 
-        {/* Bouton de soumission */}
         <button
           type="submit"
           className="w-full py-3.5 px-4 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 active:scale-98 text-white font-black text-sm rounded-2xl shadow-xl shadow-orange-500/25 flex items-center justify-center gap-2 transition"
@@ -280,7 +271,6 @@ export function WelcomeOnboarding() {
         </button>
       </form>
 
-      {/* 3. RESTAURATION DE SAUVEGARDE EXISTANTE */}
       <div className="bg-slate-900/80 border border-slate-800 p-4 rounded-3xl text-center space-y-2.5">
         <div className="text-xs text-slate-400">
           Vous aviez déjà sauvegardé vos données ?
@@ -297,11 +287,18 @@ export function WelcomeOnboarding() {
         </label>
       </div>
 
-      {/* 4. MENTION DE CONFIDENTIALITÉ & HORS-LIGNE */}
       <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400 px-2 text-center">
         <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
         <span>100% Hors-ligne & Privé : aucune donnée n'est envoyée sur Internet.</span>
       </div>
+
+      {pendingImport && (
+        <ImportBackupModal
+          incomingData={pendingImport.data}
+          fileName={pendingImport.fileName}
+          onClose={() => setPendingImport(null)}
+        />
+      )}
     </div>
   );
 }

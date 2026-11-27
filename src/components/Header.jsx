@@ -1,21 +1,51 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { UserPlus, ChevronDown, Check } from 'lucide-react';
 
 export function Header({ onOpenProfileModal, isWelcomeMode }) {
-  const { players, activePlayer, setActivePlayerId, currentSeason, loadQuentinData } = useApp();
+  const {
+    players,
+    activePlayer,
+    setActivePlayerId,
+    currentSeason,
+    loadQuentinData,
+    setShowQuentinMenu
+  } = useApp();
+
   const [showPlayerDropdown, setShowPlayerDropdown] = useState(false);
   const [tapCount, setTapCount] = useState(0);
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const tapTimerRef = useRef(null);
 
-  // Easter egg : 5 clics rapides sur le ballon chargent les données démo
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    };
+  }, []);
+
+  // 5 clics rapides sur le ballon :
+  // - Sur écran vierge : charge directement Quentin
+  // - Avec des données locales : ouvre le menu rapide sécurisé (Fusionner / Recharger / Réinitialiser)
   const handleLogoTap = () => {
     const next = tapCount + 1;
+    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+
     if (next >= 5) {
       setTapCount(0);
-      loadQuentinData();
+      if (!players || players.length === 0) {
+        loadQuentinData();
+      } else {
+        setShowQuentinMenu(true);
+      }
     } else {
       setTapCount(next);
-      setTimeout(() => setTapCount(0), 3000);
+      tapTimerRef.current = setTimeout(() => setTapCount(0), 2500);
     }
   };
 
@@ -29,7 +59,7 @@ export function Header({ onOpenProfileModal, isWelcomeMode }) {
           <div
             onClick={handleLogoTap}
             className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-500/20 text-lg cursor-pointer active:scale-95 transition"
-            title="Basket Stats"
+            title="Basket Stats (5 clics : menu rapide)"
           >
             🏀
           </div>
@@ -38,23 +68,25 @@ export function Header({ onOpenProfileModal, isWelcomeMode }) {
               Basket Stats
             </h1>
             <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                }`}
+              />
               <span className="text-[11px] font-medium text-slate-400">
-                Mode Hors-ligne
+                {isOnline ? 'Prêt hors-ligne' : 'Hors-ligne (local)'}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Sélecteur de joueur (Fratries) & Saison - Visible uniquement si des joueurs existent */}
+        {/* Sélecteur de joueur (Fratries) & Saison */}
         {hasPlayers && !isWelcomeMode && (
           <div className="flex items-center gap-2">
-            {/* Badge Saison active */}
             <span className="hidden sm:inline-block text-[11px] font-mono font-bold text-slate-300 bg-slate-800 border border-slate-700 px-2 py-1 rounded-full">
               {currentSeason}
             </span>
 
-            {/* Menu déroulant Fratries */}
             <div className="relative">
               <button
                 onClick={() => setShowPlayerDropdown(!showPlayerDropdown)}
@@ -73,7 +105,6 @@ export function Header({ onOpenProfileModal, isWelcomeMode }) {
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
               </button>
 
-              {/* Menu Joueurs */}
               {showPlayerDropdown && (
                 <>
                   <div

@@ -1,25 +1,26 @@
 import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
-import { Trophy, Check, ArrowRight, RotateCcw } from 'lucide-react';
-import { getCategory } from '../../utils/formulas';
+import { Trophy, ArrowRight, Share2 } from 'lucide-react';
+import { getCategory, getMatchPlayStatus, calculateMatchShootingStats } from '../../utils/formulas';
 
-export function MatchSuccessModal({ match, onClose, onGoToStats }) {
+export function MatchSuccessModal({ match, onClose, onGoToStats, onShare }) {
   useEffect(() => {
-    // Déclencher les confettis
     try {
       confetti({
         particleCount: 75,
         spread: 60,
         origin: { y: 0.6 }
       });
-    } catch (e) {
+    } catch {
       // Ignorer si non disponible
     }
   }, []);
 
   if (!match) return null;
 
-  const category = getCategory(match.quickScore, match.minutes);
+  const status = getMatchPlayStatus(match);
+  const category = getCategory(match.quickScore, match.minutes, match);
+  const shooting = calculateMatchShootingStats(match);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200 modal-safe-overlay">
@@ -51,6 +52,15 @@ export function MatchSuccessModal({ match, onClose, onGoToStats }) {
             </span>
           </div>
 
+          {shooting.tracked && shooting.fgAtt > 0 && (
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-slate-400 font-medium">Adresse aux tirs :</span>
+              <span className="text-xs font-mono font-black text-emerald-400">
+                {shooting.fgMade}/{shooting.fgAtt} ({shooting.fgPct}%)
+              </span>
+            </div>
+          )}
+
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-400 font-medium">Quick Score :</span>
             <span className="text-base font-mono font-black text-cyan-300">
@@ -69,7 +79,11 @@ export function MatchSuccessModal({ match, onClose, onGoToStats }) {
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-400 font-medium">Temps de jeu :</span>
             <span className="text-xs font-mono font-bold text-slate-300">
-              {match.minutes} minutes
+              {status === 'played'
+                ? `${match.minutes} minutes`
+                : status === 'pending_minutes'
+                ? '⏱️ À saisir après feuille'
+                : '0 minute'}
             </span>
           </div>
         </div>
@@ -84,6 +98,17 @@ export function MatchSuccessModal({ match, onClose, onGoToStats }) {
             <span>Voir l'historique complet</span>
             <ArrowRight className="w-4 h-4" />
           </button>
+
+          {onShare && (
+            <button
+              type="button"
+              onClick={onShare}
+              className="w-full py-2.5 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 active:scale-95 text-cyan-300 font-bold rounded-2xl text-xs flex items-center justify-center gap-1.5 transition"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Transmettre ce match (QR / Lien)</span>
+            </button>
+          )}
 
           <button
             type="button"

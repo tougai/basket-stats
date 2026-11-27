@@ -2,15 +2,19 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { MatchDetailModal } from './MatchDetailModal';
 import { EditMatchModal } from './EditMatchModal';
-import { exportMatchesToExcel, exportBackupJSON } from '../../utils/exportExcel';
+import { ShareMatchModal } from '../Common/ShareMatchModal';
+import { SeasonManagerModal } from '../Common/SeasonManagerModal';
+import { shareOrDownloadBackup } from '../../utils/storageUtils';
 import {
   calculatePoints,
   calculateQuickScore,
+  calculateMatchShootingStats,
+  getMatchPlayStatus,
+  getShootingColorClasses,
   getCategory,
   parseResult
 } from '../../utils/formulas';
-import { Download, Trash2, Trophy, Clock, Target, Eye, Filter, Share2, Pencil, Settings, ChevronRight, TrendingUp } from 'lucide-react';
-import { SeasonManagerModal } from '../Common/SeasonManagerModal';
+import { Download, Trash2, Target, Pencil, Settings, ChevronRight, Share2, ShieldAlert } from 'lucide-react';
 
 export function StatsDashboard({ onNavigateToProgression }) {
   const {
@@ -23,10 +27,10 @@ export function StatsDashboard({ onNavigateToProgression }) {
     workouts,
     seasons,
     addSeason,
-    currentSeason
+    backupMeta,
+    markBackupCompleted
   } = useApp();
 
-  // Liste de toutes les saisons disponibles (triées de la plus récente à la plus ancienne)
   const availableSeasons = Array.from(
     new Set([...(seasons || []), ...activePlayerMatches.map(m => m.season).filter(Boolean)])
   ).sort().reverse();
@@ -35,23 +39,26 @@ export function StatsDashboard({ onNavigateToProgression }) {
     availableSeasons.push('2026-2027');
   }
 
-  // Par défaut : la dernière saison (ou saison en cours)
   const [selectedSeason, setSelectedSeason] = useState(availableSeasons[0] || '2026-2027');
   const [selectedType, setSelectedType] = useState('ALL');
   const [inspectMatch, setInspectMatch] = useState(null);
   const [editingMatch, setEditingMatch] = useState(null);
+  const [sharingMatch, setSharingMatch] = useState(null);
   const [isAddingSeason, setIsAddingSeason] = useState(false);
   const [newSeasonInput, setNewSeasonInput] = useState('');
   const [showSeasonManager, setShowSeasonManager] = useState(false);
 
+  // Types disponibles pour la saison sélectionnée
+  const seasonOnlyMatches = activePlayerMatches.filter(
+    m => selectedSeason === 'ALL' || m.season === selectedSeason
+  );
+  const availableTypes = Array.from(new Set(seasonOnlyMatches.map(m => m.type).filter(Boolean)));
+
   // Filtrer les matchs selon la saison et le type
-  const filteredMatches = activePlayerMatches.filter(m => {
-    const seasonMatch = selectedSeason === 'ALL' || m.season === selectedSeason;
-    const typeMatch = selectedType === 'ALL' || m.type === selectedType;
-    return seasonMatch && typeMatch;
+  const filteredMatches = seasonOnlyMatches.filter(m => {
+    return selectedType === 'ALL' || m.type === selectedType;
   });
 
-  // Fonction de parsing robuste pour convertir les dates en timestamp
   const parseMatchDate = (dateStr) => {
     if (!dateStr || typeof dateStr !== 'string') return 0;
     const trimmed = dateStr.trim();
@@ -72,44 +79,81 @@ export function StatsDashboard({ onNavigateToProgression }) {
     return 0;
   };
 
-  // Trier les matchs pour afficher les plus récents en premier (en haut de la liste)
   const sortedMatches = [...filteredMatches].sort((a, b) => {
     const timeA = parseMatchDate(a.date);
     const timeB = parseMatchDate(b.date);
-    if (timeA !== timeB) {
-      return timeB - timeA; // Du plus récent au plus ancien
-    }
+    if (timeA !== timeB) return timeB - timeA;
     return (b.id || '').localeCompare(a.id || '');
   });
 
-  // Calcul des moyennes et KPI de saison
-  const playedMatches = filteredMatches.filter(m => (m.minutes || 0) > 0 || (m.points || 0) > 0);
+  // Matchs joués (inclut ceux en attente du temps de jeu officiel) vs absents
+  const playedMatches = filteredMatches.filter(m => getMatchPlayStatus(m) !== 'absent');
   const matchCount = playedMatches.length;
 
   let totalPts = 0;
   let totalQuickScore = 0;
   let totalMinutes = 0;
+  let timedMatchCount = 0;
+  let pendingMinutesCount = 0;
   let wins = 0;
   let losses = 0;
 
+  // Agrégats d'adresse pour les matchs avec tirs suivis
+  let trackedMatchCount = 0;
+  let agg2Made = 0;
+  let agg2Att = 0;
+  let agg3Made = 0;
+  let agg3Att = 0;
+  let aggFtMade = 0;
+  let aggFtAtt = 0;
+
   playedMatches.forEach(m => {
-    const pts = parseInt(m.points) || calculatePoints(m.pts2Made, m.pts3Made, m.ftMade);
+    const status = getMatchPlayStatus(m);
+    const pts = (m.points !== undefined && m.points !== null)
+      ? (parseInt(m.points, 10) || 0)
+      : calculatePoints(m.pts2Made, m.pts3Made, m.ftMade);
     const qs = calculateQuickScore({ ...m, points: pts });
     totalPts += pts;
     totalQuickScore += qs;
-    totalMinutes += (parseInt(m.minutes) || 0);
+
+    const min = parseInt(m.minutes, 10) || 0;
+    if (min > 0) {
+      totalMinutes += min;
+      timedMatchCount += 1;
+    } else if (status === 'pending_minutes') {
+      pendingMinutesCount += 1;
+    }
 
     const parsed = parseResult(m.result);
     if (parsed.isWin === true) wins++;
     if (parsed.isWin === false) losses++;
+
+    const sh = calculateMatchShootingStats(m);
+    if (sh.tracked) {
+      trackedMatchCount += 1;
+      agg2Made += sh.pts2Made;
+      agg2Att += sh.pts2Att;
+      agg3Made += sh.pts3Made;
+      agg3Att += sh.pts3Att;
+      aggFtMade += sh.ftMade;
+      aggFtAtt += sh.ftAtt;
+    }
   });
 
   const avgPts = matchCount > 0 ? (totalPts / matchCount).toFixed(1) : '0';
   const avgQS = matchCount > 0 ? (totalQuickScore / matchCount).toFixed(1) : '0';
-  const avgMin = matchCount > 0 ? (totalMinutes / matchCount).toFixed(1) : '0';
+  const avgMin = timedMatchCount > 0 ? (totalMinutes / timedMatchCount).toFixed(1) : '0';
   const winRate = (wins + losses) > 0 ? Math.round((wins / (wins + losses)) * 100) : 0;
 
-  // Calcul de l'adresse moyenne aux shoots d'entraînement
+  const aggFgMade = agg2Made + agg3Made;
+  const aggFgAtt = agg2Att + agg3Att;
+  const seasonFgPct = aggFgAtt > 0 ? Number(((aggFgMade / aggFgAtt) * 100).toFixed(1)) : null;
+  const seasonEfgPct = aggFgAtt > 0 ? Number((((aggFgMade + 0.5 * agg3Made) / aggFgAtt) * 100).toFixed(1)) : null;
+  const season2Pct = agg2Att > 0 ? Number(((agg2Made / agg2Att) * 100).toFixed(1)) : null;
+  const season3Pct = agg3Att > 0 ? Number(((agg3Made / agg3Att) * 100).toFixed(1)) : null;
+  const seasonFtPct = aggFtAtt > 0 ? Number(((aggFtMade / aggFtAtt) * 100).toFixed(1)) : null;
+
+  // Adresse moyenne aux shoots d'entraînement
   let totalShotsMade = 0;
   let totalShotsAttempted = 0;
   activePlayerWorkouts.forEach(w => {
@@ -120,9 +164,40 @@ export function StatsDashboard({ onNavigateToProgression }) {
     ? (Math.round((totalShotsMade / totalShotsAttempted) * 1000) / 10).toFixed(1)
     : '0';
 
+  const handleExcelExport = async () => {
+    const { exportMatchesToExcel } = await import('../../utils/exportExcel');
+    exportMatchesToExcel(activePlayer, activePlayerMatches, activePlayerWorkouts);
+  };
+
+  const handleQuickBackup = async () => {
+    const res = await shareOrDownloadBackup({ players, matches, workouts, seasons });
+    if (!res?.cancelled) {
+      markBackupCompleted();
+    }
+  };
+
   return (
     <div className="space-y-4 pb-24 max-w-md mx-auto select-none">
-      {/* 1. SÉLECTEUR DE SAISON & EXPORT */}
+      {/* Bannière discrète de sauvegarde si >= 3 ajouts/modifs non exportés */}
+      {(backupMeta?.changesSinceBackup || 0) >= 3 && (
+        <div className="bg-amber-500/15 border border-amber-500/40 rounded-2xl p-2.5 px-3.5 flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-amber-200 min-w-0">
+            <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="truncate font-semibold">
+              {backupMeta.changesSinceBackup} modif(s) non sauvegardée(s)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleQuickBackup}
+            className="px-2.5 py-1 bg-amber-500 text-slate-950 font-black rounded-xl text-[11px] shrink-0 active:scale-95"
+          >
+            💾 Sauvegarder
+          </button>
+        </div>
+      )}
+
+      {/* 1. SÉLECTEUR DE SAISON, TYPE & EXPORT */}
       <div className="bg-slate-850/80 border border-slate-750 p-3.5 rounded-3xl shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -143,10 +218,9 @@ export function StatsDashboard({ onNavigateToProgression }) {
             </div>
           </div>
 
-          {/* Bouton Export Excel officiel */}
           <button
             type="button"
-            onClick={() => exportMatchesToExcel(activePlayer, activePlayerMatches, activePlayerWorkouts)}
+            onClick={handleExcelExport}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-95 text-white text-xs font-extrabold rounded-xl shadow-md shadow-emerald-600/20 transition"
           >
             <Download className="w-3.5 h-3.5" />
@@ -160,7 +234,10 @@ export function StatsDashboard({ onNavigateToProgression }) {
             <button
               key={s}
               type="button"
-              onClick={() => setSelectedSeason(s)}
+              onClick={() => {
+                setSelectedSeason(s);
+                setSelectedType('ALL');
+              }}
               className={`px-3 py-1.5 rounded-xl font-bold transition whitespace-nowrap ${
                 selectedSeason === s
                   ? 'bg-orange-500 text-white shadow-md'
@@ -173,7 +250,10 @@ export function StatsDashboard({ onNavigateToProgression }) {
 
           <button
             type="button"
-            onClick={() => setSelectedSeason('ALL')}
+            onClick={() => {
+              setSelectedSeason('ALL');
+              setSelectedType('ALL');
+            }}
             className={`px-3 py-1.5 rounded-xl font-bold transition whitespace-nowrap ${
               selectedSeason === 'ALL'
                 ? 'bg-orange-500 text-white shadow-md'
@@ -183,7 +263,6 @@ export function StatsDashboard({ onNavigateToProgression }) {
             Toutes
           </button>
 
-          {/* Bouton ajouter une nouvelle saison */}
           <button
             type="button"
             onClick={() => setIsAddingSeason(true)}
@@ -194,18 +273,47 @@ export function StatsDashboard({ onNavigateToProgression }) {
             <span>Saison</span>
           </button>
 
-          {/* Bouton gestion complète des saisons */}
           <button
             type="button"
             onClick={() => setShowSeasonManager(true)}
             className="p-1.5 px-2 rounded-xl font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-orange-400 border border-slate-700 flex items-center justify-center whitespace-nowrap active:scale-95 transition"
-            title="Gérer les saisons (renommer ou supprimer)"
+            title="Gérer les saisons"
           >
             <Settings className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Input d'ajout d'une nouvelle saison */}
+        {/* Filtre rapide par type de match */}
+        {availableTypes.length > 1 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setSelectedType('ALL')}
+              className={`px-2.5 py-1 rounded-lg font-bold whitespace-nowrap border transition ${
+                selectedType === 'ALL'
+                  ? 'bg-slate-700 text-white border-slate-600'
+                  : 'bg-slate-900/70 text-slate-400 border-slate-800'
+              }`}
+            >
+              Tous formats
+            </button>
+            {availableTypes.map(t => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setSelectedType(t)}
+                className={`px-2.5 py-1 rounded-lg font-bold whitespace-nowrap border transition ${
+                  selectedType === t
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                    : 'bg-slate-900/70 text-slate-400 border-slate-800'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
+
         {isAddingSeason && (
           <div className="flex items-center gap-2 p-2.5 bg-slate-900 rounded-2xl border border-orange-500/40 animate-in fade-in duration-150">
             <input
@@ -246,7 +354,6 @@ export function StatsDashboard({ onNavigateToProgression }) {
 
       {/* 2. GRILLE KPI MOYENNES DE SAISON */}
       <div className="grid grid-cols-2 gap-2.5">
-        {/* Moyenne Points */}
         <div className="bg-slate-850/80 border border-slate-750 p-3.5 rounded-3xl">
           <div className="text-[10px] font-bold uppercase text-orange-400 tracking-wider">
             Moyenne Points / m
@@ -259,7 +366,6 @@ export function StatsDashboard({ onNavigateToProgression }) {
           </div>
         </div>
 
-        {/* Moyenne Quick Score */}
         <div className="bg-slate-850/80 border border-slate-750 p-3.5 rounded-3xl">
           <div className="text-[10px] font-bold uppercase text-cyan-400 tracking-wider">
             Quick Score Moyen
@@ -269,10 +375,10 @@ export function StatsDashboard({ onNavigateToProgression }) {
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
             Temps moyen : {avgMin} min/m
+            {pendingMinutesCount > 0 ? ` • ${pendingMinutesCount} à saisir` : ''}
           </div>
         </div>
 
-        {/* Ratio Victoires */}
         <div className="bg-slate-850/80 border border-slate-750 p-3.5 rounded-3xl">
           <div className="text-[10px] font-bold uppercase text-emerald-400 tracking-wider">
             Victoires équipe
@@ -285,7 +391,6 @@ export function StatsDashboard({ onNavigateToProgression }) {
           </div>
         </div>
 
-        {/* Adresse aux shoots d'entraînement */}
         <div className="bg-slate-850/80 border border-slate-750 p-3.5 rounded-3xl">
           <div className="text-[10px] font-bold uppercase text-purple-400 tracking-wider flex items-center gap-1">
             <Target className="w-3 h-3" />
@@ -299,6 +404,49 @@ export function StatsDashboard({ onNavigateToProgression }) {
           </div>
         </div>
       </div>
+
+      {/* 2B. SPLITS D'ADRESSE EN MATCH (SI DES TIRS ONT ÉTÉ SUIVIS) */}
+      {trackedMatchCount > 0 && (
+        <div className="bg-slate-850/90 border border-slate-750 p-4 rounded-3xl shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
+                🎯 Adresse en Match ({trackedMatchCount} match{trackedMatchCount > 1 ? 's' : ''})
+              </h3>
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                Calculée uniquement sur les matchs avec tirs manqués saisis
+              </p>
+            </div>
+            {seasonEfgPct !== null && (
+              <span className="text-[11px] font-mono font-black bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded-lg">
+                eFG {seasonEfgPct}%
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-4 gap-2 text-center">
+            {[
+              { label: 'Global FG', pct: seasonFgPct, made: aggFgMade, att: aggFgAtt, cat: 'FG' },
+              { label: '2 Points', pct: season2Pct, made: agg2Made, att: agg2Att, cat: '2 Points' },
+              { label: '3 Points', pct: season3Pct, made: agg3Made, att: agg3Att, cat: '3 Points' },
+              { label: 'Lancers', pct: seasonFtPct, made: aggFtMade, att: aggFtAtt, cat: 'Lancers Francs' },
+            ].map(item => {
+              const styling = getShootingColorClasses(item.pct || 0, item.cat, item.att);
+              return (
+                <div key={item.label} className="bg-slate-900 border border-slate-800 rounded-2xl p-2">
+                  <div className="text-[9px] font-bold uppercase text-slate-400">{item.label}</div>
+                  <div className={`text-sm font-black font-mono mt-0.5 ${item.pct !== null ? styling.color : 'text-slate-500'}`}>
+                    {item.pct !== null ? `${item.pct}%` : '--'}
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-500">
+                    {item.made}/{item.att}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Raccourci vers les graphiques de progression */}
       {onNavigateToProgression && sortedMatches.length > 0 && (
@@ -316,7 +464,7 @@ export function StatsDashboard({ onNavigateToProgression }) {
                 Voir les graphiques de progression
               </div>
               <div className="text-[10px] text-slate-400">
-                Courbes de points, records et constance de {activePlayer.name}
+                Courbes de points, % d'adresse & records de {activePlayer.name}
               </div>
             </div>
           </div>
@@ -324,7 +472,7 @@ export function StatsDashboard({ onNavigateToProgression }) {
         </button>
       )}
 
-      {/* 3. LISTE DES MATCHS AVEC FILTRE */}
+      {/* 3. LISTE DES MATCHS */}
       <div className="bg-slate-850/80 border border-slate-750 p-4 rounded-3xl shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -341,7 +489,6 @@ export function StatsDashboard({ onNavigateToProgression }) {
           </span>
         </div>
 
-        {/* Liste */}
         <div className="space-y-2.5">
           {sortedMatches.length === 0 ? (
             <p className="text-xs text-slate-500 text-center py-6">
@@ -349,10 +496,14 @@ export function StatsDashboard({ onNavigateToProgression }) {
             </p>
           ) : (
             sortedMatches.map(m => {
-              const pts = parseInt(m.points) || calculatePoints(m.pts2Made, m.pts3Made, m.ftMade);
+              const status = getMatchPlayStatus(m);
+              const pts = (m.points !== undefined && m.points !== null)
+                ? (parseInt(m.points, 10) || 0)
+                : calculatePoints(m.pts2Made, m.pts3Made, m.ftMade);
               const qs = calculateQuickScore({ ...m, points: pts });
-              const cat = getCategory(qs, m.minutes);
+              const cat = getCategory(qs, m.minutes, m);
               const parsed = parseResult(m.result);
+              const sh = calculateMatchShootingStats(m);
 
               return (
                 <div
@@ -361,13 +512,17 @@ export function StatsDashboard({ onNavigateToProgression }) {
                   className="bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-3 cursor-pointer transition active:scale-98"
                 >
                   <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-white truncate max-w-[170px]">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-bold text-white truncate max-w-[140px]">
                         {m.opponent || 'Adversaire inconnu'}
                       </span>
                       {m.result && (
                         <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
-                          parsed.isWin ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
+                          parsed.isWin === true
+                            ? 'bg-emerald-500/20 text-emerald-400'
+                            : parsed.isWin === false
+                            ? 'bg-red-500/20 text-red-400'
+                            : 'bg-slate-700/70 text-slate-300'
                         }`}>
                           {m.result}
                         </span>
@@ -379,23 +534,50 @@ export function StatsDashboard({ onNavigateToProgression }) {
                       )}
                     </div>
 
-                    {/* Badge Catégorie */}
-                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${cat.badgeClass}`}>
+                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0 ${cat.badgeClass}`}>
                       {cat.emoji} {cat.label}
                     </span>
                   </div>
 
-                  {/* Ligne des stats clés */}
                   <div className="flex items-center justify-between text-xs text-slate-300 pt-1 border-t border-slate-800/60">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5 flex-wrap">
                       <span className="text-orange-400 font-extrabold font-mono">{pts} pts</span>
                       <span className="text-cyan-300 font-bold font-mono">{qs} QS</span>
-                      <span className="text-teal-300 font-mono">{m.reb || 0} reb</span>
-                      <span className="text-slate-400 font-mono">{m.minutes || 0} min</span>
+                      {sh.tracked && sh.fgAtt > 0 && (
+                        <span className="text-emerald-300 font-mono text-[11px]">
+                          {sh.fgMade}/{sh.fgAtt} ({sh.fgPct}%)
+                        </span>
+                      )}
+                      {status === 'pending_minutes' ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingMatch(m);
+                          }}
+                          className="text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.2 rounded-md"
+                          title="Compléter le temps de jeu depuis la feuille"
+                        >
+                          ⏱️ Min ?
+                        </button>
+                      ) : status === 'played' ? (
+                        <span className="text-slate-400 font-mono">{m.minutes} min</span>
+                      ) : null}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1 shrink-0">
                       <span className="text-[10px] text-slate-500">{m.date}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSharingMatch(m);
+                        }}
+                        className="text-slate-500 hover:text-cyan-400 p-1 rounded-lg hover:bg-slate-800 transition"
+                        title="Transmettre ce match (QR Code)"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -403,7 +585,7 @@ export function StatsDashboard({ onNavigateToProgression }) {
                           setEditingMatch(m);
                         }}
                         className="text-slate-500 hover:text-orange-400 p-1 rounded-lg hover:bg-slate-800 transition"
-                        title="Modifier ce match (minutes, score, stats)"
+                        title="Modifier ce match"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -433,14 +615,13 @@ export function StatsDashboard({ onNavigateToProgression }) {
       <div className="text-center pt-2">
         <button
           type="button"
-          onClick={() => exportBackupJSON({ players, matches, workouts, seasons })}
+          onClick={handleQuickBackup}
           className="text-xs text-slate-400 hover:text-orange-400 transition font-medium"
         >
-          💾 Télécharger une copie de sauvegarde complète (JSON)
+          💾 Télécharger / Partager une sauvegarde complète (JSON)
         </button>
       </div>
 
-      {/* MODAL DÉTAIL DU MATCH (21 COLONNES) */}
       {inspectMatch && (
         <MatchDetailModal
           match={inspectMatch}
@@ -450,10 +631,13 @@ export function StatsDashboard({ onNavigateToProgression }) {
             setInspectMatch(null);
             setEditingMatch(m);
           }}
+          onShare={(m) => {
+            setInspectMatch(null);
+            setSharingMatch(m);
+          }}
         />
       )}
 
-      {/* MODAL MODIFICATION DU MATCH (TEMPS DE JEU, SCORES, STATS) */}
       {editingMatch && (
         <EditMatchModal
           match={editingMatch}
@@ -465,7 +649,15 @@ export function StatsDashboard({ onNavigateToProgression }) {
           }}
         />
       )}
-      {/* MODAL GESTION DES SAISONS */}
+
+      {sharingMatch && (
+        <ShareMatchModal
+          match={sharingMatch}
+          player={activePlayer}
+          onClose={() => setSharingMatch(null)}
+        />
+      )}
+
       {showSeasonManager && (
         <SeasonManagerModal onClose={() => setShowSeasonManager(false)} />
       )}
