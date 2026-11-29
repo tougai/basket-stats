@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   calculatePoints,
   calculateQuickScore,
+  calculateFibaEvaluation,
   calculateMatchShootingStats,
   getCategory
 } from '../../utils/formulas';
@@ -76,6 +77,7 @@ export function LiveSingleScreen({
     shotsTracked: true
   };
   const quickScore = calculateQuickScore(fullMatch);
+  const fibaEval = calculateFibaEvaluation(fullMatch);
   const shooting = calculateMatchShootingStats(fullMatch);
   const category = getCategory(quickScore, fullMatch.minutes, fullMatch);
   const isTimerRunning = Boolean(matchData.timerStartedAt || matchData.isTimerRunning);
@@ -89,7 +91,7 @@ export function LiveSingleScreen({
   };
 
   const renderSplitShotCard = ({
-    title,
+    shotTitle,
     madeKey,
     missedKey,
     madeLabel,
@@ -98,14 +100,11 @@ export function LiveSingleScreen({
     missedCount,
     attCount,
     pct,
-    centerText,
-    correctionText,
-    bottomLeftText,
     gradientClass,
     shadowClass
   }) => (
     <div
-      className={`rounded-2xl flex flex-col overflow-hidden shadow-md ${shadowClass} ${
+      className={`rounded-2xl flex flex-col overflow-hidden shadow-lg border border-white/15 ${shadowClass} ${
         isCorrectionMode ? 'ring-2 ring-rose-400 ring-offset-2 ring-offset-slate-900 saturate-75' : ''
       }`}
     >
@@ -113,38 +112,45 @@ export function LiveSingleScreen({
       <button
         type="button"
         onClick={() => handleKeyTap(madeKey, madeLabel, 'heavy')}
-        className={`flex-[2.2] bg-gradient-to-br ${gradientClass} active:brightness-110 active:scale-[0.98] text-white p-1.5 sm:p-2 flex flex-col items-center justify-between transition min-h-0`}
+        className={`flex-[1.2] bg-gradient-to-br ${gradientClass} active:brightness-110 active:scale-[0.98] text-white p-1.5 sm:p-2 flex flex-col items-center justify-between transition min-h-0`}
       >
-        <div className="w-full flex items-center justify-between text-[11px] font-bold opacity-95 px-0.5">
-          <span>{title}</span>
-          <span className="px-1.5 py-0.2 rounded-lg bg-black/30 font-mono font-black text-[11px] text-white">
+        <div className="w-full flex items-center justify-between text-[11px] font-bold px-0.5">
+          <span className="px-1.5 py-0.5 rounded-md bg-black/35 font-mono font-black text-[11px] text-white">
             {madeCount}/{attCount}
+          </span>
+          <span className="font-mono font-black text-white">
+            {pct !== null ? `${pct}%` : '--%'}
           </span>
         </div>
 
-        <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight leading-none my-auto">
-          {isCorrectionMode ? correctionText : centerText}
-        </span>
-
-        <div className="w-full flex items-center justify-between text-[10px] font-bold opacity-90 px-0.5">
-          <span>{bottomLeftText}</span>
-          <span className="font-mono">{pct !== null ? `${pct}%` : '--%'}</span>
+        <div className="my-auto flex flex-col items-center justify-center">
+          <span className="text-base sm:text-lg font-black tracking-tight leading-none">
+            {shotTitle}
+          </span>
+          <span className="bg-black/30 px-2 py-0.5 rounded-full text-[11px] sm:text-xs font-black uppercase tracking-wide text-white mt-1">
+            {isCorrectionMode ? '−1 RÉUSSI' : '✓ RÉUSSI'}
+          </span>
         </div>
       </button>
 
-      {/* ZONE BASSE : TIR MANQUÉ EN 1 CLIC */}
+      {/* ZONE BASSE : TIR MANQUÉ EN 1 CLIC (HAUT CONTRASTE) */}
       <button
         type="button"
         onClick={() => handleKeyTap(missedKey, missedLabel, 'light')}
-        className="flex-1 bg-slate-900/95 hover:bg-rose-950/90 active:bg-rose-900 border-t border-white/15 text-rose-200 px-2 py-0.5 flex items-center justify-between transition min-h-[28px]"
-        title={`Enregistrer 1 ${title} manqué`}
+        className="flex-1 bg-gradient-to-br from-rose-600 to-red-800 hover:from-rose-500 hover:to-red-700 active:brightness-110 active:scale-[0.98] border-t-2 border-slate-950 text-white px-1.5 py-1.5 flex flex-col items-center justify-center gap-0.5 transition min-h-[48px]"
+        title={`Enregistrer 1 ${shotTitle} raté`}
       >
-        <span className="text-[10px] font-black uppercase tracking-tight">
-          {isCorrectionMode ? '−1 Raté' : '✕ Raté'}
+        <span className="text-[11px] sm:text-xs font-black tracking-tight leading-none">
+          {isCorrectionMode ? `−1 ${shotTitle}` : `✕ ${shotTitle}`}
         </span>
-        <span className="font-mono font-black text-[11px] bg-rose-500/20 text-rose-300 border border-rose-500/30 px-1.5 rounded-md">
-          {missedCount}
-        </span>
+        <div className="flex items-center justify-center gap-1">
+          <span className="text-[11px] font-black uppercase tracking-wide text-rose-100">
+            RATÉ
+          </span>
+          <span className="bg-black/40 border border-white/25 text-white font-mono font-black text-xs px-1.5 py-0.2 rounded-md">
+            {missedCount}
+          </span>
+        </div>
       </button>
     </div>
   );
@@ -153,7 +159,7 @@ export function LiveSingleScreen({
     <div className="fixed inset-0 z-50 w-full h-[100dvh] max-h-[100dvh] overflow-hidden bg-[#0B0F19] text-white flex flex-col justify-between p-2 sm:p-3 select-none safe-top safe-bottom">
 
       {/* 1. TOP BAR COMPACTE */}
-      <div className="bg-slate-900/95 border border-slate-800 rounded-2xl p-1.5 px-2.5 shadow-lg flex items-center justify-between gap-1.5 shrink-0">
+      <div className="bg-slate-900/95 border border-slate-800 rounded-2xl p-1.5 px-2.5 shadow-lg flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
@@ -171,7 +177,7 @@ export function LiveSingleScreen({
               setOppScoreInput(matchData.oppScore || '');
               setShowScoreModal(true);
             }}
-            className="text-left min-w-0 max-w-[90px] sm:max-w-[130px] truncate group"
+            className="text-left min-w-0 max-w-[130px] sm:max-w-[190px] truncate group"
           >
             <div className="text-xs font-black text-white truncate group-hover:text-orange-400 transition">
               {matchData.opponent || 'Match Direct'}
@@ -186,45 +192,23 @@ export function LiveSingleScreen({
           </button>
         </div>
 
-        {/* Chrono En jeu / Banc */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onTimerToggle}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-mono text-xs font-black border transition active:scale-95 ${
-              isTimerRunning
-                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50 shadow-sm shadow-emerald-500/20 animate-pulse'
-                : 'bg-slate-800 text-slate-300 border-slate-700'
-            }`}
-          >
-            {isTimerRunning ? (
-              <Pause className="w-3.5 h-3.5 fill-current" />
-            ) : (
-              <Play className="w-3.5 h-3.5 fill-current" />
-            )}
-            <span>{formattedTimer}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onAdjustMinutes && onAdjustMinutes(1)}
-            className="p-1.5 bg-slate-800/80 hover:bg-slate-750 active:scale-90 text-[10px] font-bold text-slate-400 hover:text-white rounded-lg border border-slate-700/80"
-            title="Ajouter 1 minute de jeu"
-          >
-            +1m
-          </button>
-        </div>
-
         {/* Stats en direct */}
         <div className="flex items-center gap-1.5 shrink-0">
           <div className="text-right">
-            <div className="text-xs font-black font-mono text-orange-400 leading-none">
-              {points} <span className="text-[9px] font-normal text-slate-400">pts</span>
+            <div className="flex items-center justify-end gap-1.5 leading-none">
+              <span className="text-xs font-black font-mono text-orange-400">
+                {points} <span className="text-[9px] font-normal text-slate-400">pts</span>
+              </span>
+              {fibaEval !== null && (
+                <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1.5 py-0.5 rounded-md font-mono font-black text-[11px]">
+                  {fibaEval} FIBA
+                </span>
+              )}
             </div>
             <div className="text-[10px] font-bold font-mono text-cyan-300 leading-none mt-1">
               {quickScore} <span className="text-[8px] font-normal text-slate-400">QS</span>
               {shooting.fgAtt > 0 && (
-                <span className="text-[9px] text-emerald-300 ml-1">• {shooting.fgPct}%</span>
+                <span className="text-[9px] text-emerald-300 ml-1">• {shooting.fgPct}% FG</span>
               )}
             </div>
           </div>
@@ -238,9 +222,75 @@ export function LiveSingleScreen({
         </div>
       </div>
 
+      {/* 1B. BARRE DÉDIÉE TEMPS DE JEU EN DIRECT (HAUTE VISIBILITÉ) */}
+      <div
+        className={`rounded-2xl px-2.5 py-1.5 mt-1 flex items-center justify-between gap-2 shrink-0 border-2 transition ${
+          isTimerRunning
+            ? 'bg-emerald-500/20 border-emerald-400 shadow-md shadow-emerald-500/20'
+            : 'bg-slate-900 border-amber-400/80 shadow-md shadow-amber-500/10'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic('light');
+            onTimerToggle();
+          }}
+          className="flex-1 flex items-center gap-2.5 text-left active:scale-[0.98] transition min-w-0"
+          title={isTimerRunning ? 'Mettre le temps de jeu en pause (sortie banc)' : 'Démarrer le temps de jeu (entrée sur le terrain)'}
+        >
+          <span
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider shrink-0 shadow-sm ${
+              isTimerRunning
+                ? 'bg-emerald-400 text-slate-950'
+                : 'bg-amber-400 text-slate-950'
+            }`}
+          >
+            {isTimerRunning ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+            <span>{isTimerRunning ? 'En jeu' : 'Banc'}</span>
+          </span>
+
+          <div className="flex items-baseline gap-2 min-w-0">
+            <span className="text-xl sm:text-2xl font-black font-mono tracking-wider text-white leading-none">
+              {formattedTimer}
+            </span>
+            <span className={`text-[10px] font-bold uppercase tracking-wide truncate hidden xs:inline ${
+              isTimerRunning ? 'text-emerald-300' : 'text-amber-300'
+            }`}>
+              {isTimerRunning ? '● Chrono actif' : 'Temps jeu'}
+            </span>
+          </div>
+        </button>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('light');
+              if (onAdjustMinutes) onAdjustMinutes(-1);
+            }}
+            className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 active:scale-90 text-xs font-mono font-black text-white rounded-xl border border-slate-500 transition"
+            title="Retirer 1 minute de jeu"
+          >
+            -1m
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('light');
+              if (onAdjustMinutes) onAdjustMinutes(1);
+            }}
+            className="px-2.5 py-1.5 bg-amber-500/25 hover:bg-amber-500/35 active:scale-90 text-xs font-mono font-black text-amber-200 rounded-xl border border-amber-400/70 transition"
+            title="Ajouter 1 minute de jeu"
+          >
+            +1m
+          </button>
+        </div>
+      </div>
+
       {/* BANDEAU MODE CORRECTION */}
       {isCorrectionMode && (
-        <div className="bg-rose-500/20 border border-rose-500/60 rounded-xl px-3 py-1 flex items-center justify-between text-[11px] font-bold text-rose-300 animate-pulse shrink-0">
+        <div className="bg-rose-500/20 border border-rose-500/60 rounded-xl px-3 py-1 mt-1 flex items-center justify-between text-[11px] font-bold text-rose-300 animate-pulse shrink-0">
           <span>⚠️ CORRECTION : Touchez une touche ou "Raté" pour -1</span>
           <button
             type="button"
@@ -256,58 +306,49 @@ export function LiveSingleScreen({
       <div className="flex-1 flex flex-col justify-between py-1 gap-1.5 min-h-0">
 
         {/* LIGNE 1 : SCORING */}
-        <div className="flex-[1.35] flex flex-col gap-1 min-h-0">
-          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 px-1 hidden [@media(min-height:700px)]:block">
+        <div className="flex-[1.65] flex flex-col gap-1 min-h-0">
+          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 px-1 hidden [@media(min-height:760px)]:block">
             Scoring
           </div>
           <div className="grid grid-cols-3 gap-1.5 flex-1 min-h-0">
             {renderSplitShotCard({
-              title: '2 PTS',
+              shotTitle: '2 PTS',
               madeKey: 'pts2Made',
               missedKey: 'pts2Missed',
-              madeLabel: '+2 PT',
-              missedLabel: '2PT Raté',
+              madeLabel: '2 pts réussi',
+              missedLabel: '2 pts raté',
               madeCount: matchData.pts2Made || 0,
               missedCount: matchData.pts2Missed || 0,
               attCount: shooting.pts2Att,
               pct: shooting.pts2Pct,
-              centerText: '+2',
-              correctionText: '-2',
-              bottomLeftText: `${(matchData.pts2Made || 0) * 2} pts`,
               gradientClass: 'from-amber-500 to-orange-600',
               shadowClass: 'shadow-orange-500/20'
             })}
 
             {renderSplitShotCard({
-              title: '3 PTS',
+              shotTitle: '3 PTS',
               madeKey: 'pts3Made',
               missedKey: 'pts3Missed',
-              madeLabel: '+3 PT',
-              missedLabel: '3PT Raté',
+              madeLabel: '3 pts réussi',
+              missedLabel: '3 pts raté',
               madeCount: matchData.pts3Made || 0,
               missedCount: matchData.pts3Missed || 0,
               attCount: shooting.pts3Att,
               pct: shooting.pts3Pct,
-              centerText: '+3',
-              correctionText: '-3',
-              bottomLeftText: `${(matchData.pts3Made || 0) * 3} pts`,
               gradientClass: 'from-purple-500 to-indigo-600',
               shadowClass: 'shadow-purple-500/20'
             })}
 
             {renderSplitShotCard({
-              title: 'LF',
+              shotTitle: '1 PT (LF)',
               madeKey: 'ftMade',
               missedKey: 'ftMissed',
-              madeLabel: '+1 LF',
-              missedLabel: 'LF Raté',
+              madeLabel: '1 pt (LF) réussi',
+              missedLabel: '1 pt (LF) raté',
               madeCount: matchData.ftMade || 0,
               missedCount: matchData.ftMissed || 0,
               attCount: shooting.ftAtt,
               pct: shooting.ftPct,
-              centerText: '+1',
-              correctionText: '-1',
-              bottomLeftText: `${matchData.ftMade || 0} pt`,
               gradientClass: 'from-emerald-500 to-teal-600',
               shadowClass: 'shadow-emerald-500/20'
             })}
@@ -315,8 +356,8 @@ export function LiveSingleScreen({
         </div>
 
         {/* LIGNE 2 : IMPACT POSITIF (AST, STL, DEF) */}
-        <div className="flex-1 flex flex-col gap-1 min-h-0">
-          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 px-1 hidden [@media(min-height:700px)]:block">
+        <div className="flex-[0.95] flex flex-col gap-1 min-h-0">
+          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 px-1 hidden [@media(min-height:760px)]:block">
             Impact Positif
           </div>
           <div className="grid grid-cols-3 gap-1.5 flex-1 min-h-0">
@@ -386,8 +427,8 @@ export function LiveSingleScreen({
         </div>
 
         {/* LIGNE 3 : REBONDS DIFFÉRENCIÉS (DREB & OREB) */}
-        <div className="flex-[0.9] flex flex-col gap-1 min-h-0">
-          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 px-1 hidden [@media(min-height:700px)]:block">
+        <div className="flex-[0.82] flex flex-col gap-1 min-h-0">
+          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 px-1 hidden [@media(min-height:760px)]:block">
             Rebonds
           </div>
           <div className="grid grid-cols-2 gap-1.5 flex-1 min-h-0">
@@ -436,8 +477,8 @@ export function LiveSingleScreen({
         </div>
 
         {/* LIGNE 4 : PERTES & FAUTES (TO & PF) */}
-        <div className="flex-[0.9] flex flex-col gap-1 min-h-0">
-          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 px-1 hidden [@media(min-height:700px)]:block">
+        <div className="flex-[0.82] flex flex-col gap-1 min-h-0">
+          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 px-1 hidden [@media(min-height:760px)]:block">
             Pertes & Fautes
           </div>
           <div className="grid grid-cols-2 gap-1.5 flex-1 min-h-0">

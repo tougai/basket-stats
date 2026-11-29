@@ -98,8 +98,8 @@ export function MatchDetailModal({ match, player, onClose, onEdit, onShare }) {
     { code: 'TO', name: 'TO (Balles perdues)', value: to > 0 ? `${to} (-${to * 2} QS)` : 0 },
     { code: 'R', name: 'PF (Fautes)', value: match.pf || 0 },
     { code: 'S', name: 'Efficiency', value: eff },
-    ...(fibaEval !== null ? [{ code: 'FIBA', name: 'Éval FIBA réelle', value: fibaEval, highlight: true }] : []),
-    { code: 'T', name: 'Quick Score', value: status !== 'absent' && matchDuration !== 40 ? `${qs} (ajusté ${matchDuration}m)` : qs, highlight: true },
+    ...(fibaEval !== null ? [{ code: 'FIBA', name: 'Évaluation FIBA officielle', value: fibaEval, highlight: true }] : []),
+    { code: 'T', name: 'Quick Score', value: qs, highlight: true },
     { code: 'U', name: 'Catégorie', value: `${cat.emoji} ${cat.label}`, highlight: true },
     ...(match.notes ? [{ code: 'NOTE', name: 'Commentaires', value: match.notes, highlight: true }] : [])
   ];
@@ -159,6 +159,26 @@ export function MatchDetailModal({ match, player, onClose, onEdit, onShare }) {
             </button>
           </div>
         </div>
+
+        {/* Bandeau KPI Résumé */}
+        {status !== 'absent' && (
+          <div className="mb-3 grid grid-cols-3 gap-2 text-center shrink-0">
+            <div className="bg-slate-850 border border-slate-800 rounded-2xl p-2">
+              <div className="text-[9px] font-bold uppercase text-orange-400">Points</div>
+              <div className="text-lg font-black font-mono text-white">{points}</div>
+            </div>
+            <div className="bg-emerald-500/10 border border-emerald-500/35 rounded-2xl p-2">
+              <div className="text-[9px] font-bold uppercase text-emerald-400">Éval FIBA</div>
+              <div className="text-lg font-black font-mono text-emerald-300">
+                {fibaEval !== null ? fibaEval : '--'}
+              </div>
+            </div>
+            <div className="bg-slate-850 border border-slate-800 rounded-2xl p-2">
+              <div className="text-[9px] font-bold uppercase text-cyan-400">Quick Score</div>
+              <div className="text-lg font-black font-mono text-cyan-300">{qs}</div>
+            </div>
+          </div>
+        )}
 
         {/* Bannière si temps de jeu à saisir */}
         {status === 'pending_minutes' && onEdit && (

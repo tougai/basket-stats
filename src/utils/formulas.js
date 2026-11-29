@@ -273,21 +273,26 @@ export function calculateEfficiency(match = {}) {
 }
 
 /**
- * Calcule l'évaluation FIBA réelle (déduisant les tirs manqués et balles perdues) lorsque suivis
+ * Calcule l'évaluation FIBA officielle (déduisant les tirs manqués et balles perdues) lorsque les tirs sont suivis.
+ * Formule officielle FIBA (EFF) : (Pts + REB + AST + STL + DEF) - (Tirs ratés + LF ratés + TO)
  */
 export function calculateFibaEvaluation(match = {}) {
   if (!hasTrackedShots(match)) return null;
-  const shooting = calculateMatchShootingStats(match);
+  const pts = resolveMatchPoints(match);
+  const { reb } = resolveRebounds(match);
+  const ast = parseInt(match.ast, 10) || 0;
+  const stl = parseInt(match.stl, 10) || 0;
+  const def = parseInt(match.def, 10) || 0;
   const to = parseInt(match.to, 10) || 0;
-  return calculateEfficiency(match) - shooting.totalMissed - to;
+  const shooting = calculateMatchShootingStats(match);
+  return pts + reb + ast + stl + def - shooting.totalMissed - to;
 }
 
 /**
- * Calcule le Quick Score (symétrique : STL +2, TO -2)
+ * Calcule le Quick Score brut (sans normalisation par durée de match)
  * Formule : Points + RebTot + (AST * 2) + (STL * 2) + (DEF * 2) - (TO * 2) - PF
- * Normalisé sur une base de 40 minutes.
  */
-export function calculateQuickScore(match = {}, baseDuration = 40) {
+export function calculateQuickScore(match = {}) {
   const pts = resolveMatchPoints(match);
   const { reb } = resolveRebounds(match);
   const ast = parseInt(match.ast, 10) || 0;
@@ -296,14 +301,7 @@ export function calculateQuickScore(match = {}, baseDuration = 40) {
   const to = parseInt(match.to, 10) || 0;
   const pf = parseInt(match.pf, 10) || 0;
 
-  const rawScore = pts + reb + (ast * 2) + (stl * 2) + (def * 2) - (to * 2) - pf;
-
-  const matchDuration = parseFloat(match.matchDuration) || parseFloat(match.duration) || baseDuration;
-  if (matchDuration <= 0 || matchDuration === baseDuration) {
-    return rawScore;
-  }
-
-  return Math.round(rawScore * (baseDuration / matchDuration));
+  return pts + reb + (ast * 2) + (stl * 2) + (def * 2) - (to * 2) - pf;
 }
 
 /**

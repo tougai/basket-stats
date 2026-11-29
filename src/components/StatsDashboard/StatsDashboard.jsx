@@ -8,6 +8,7 @@ import { shareOrDownloadBackup } from '../../utils/storageUtils';
 import {
   calculatePoints,
   calculateQuickScore,
+  calculateFibaEvaluation,
   calculateMatchShootingStats,
   getMatchPlayStatus,
   getShootingColorClasses,
@@ -92,6 +93,8 @@ export function StatsDashboard({ onNavigateToProgression }) {
 
   let totalPts = 0;
   let totalQuickScore = 0;
+  let totalFiba = 0;
+  let fibaMatchCount = 0;
   let totalMinutes = 0;
   let timedMatchCount = 0;
   let pendingMinutesCount = 0;
@@ -113,8 +116,13 @@ export function StatsDashboard({ onNavigateToProgression }) {
       ? (parseInt(m.points, 10) || 0)
       : calculatePoints(m.pts2Made, m.pts3Made, m.ftMade);
     const qs = calculateQuickScore({ ...m, points: pts });
+    const fiba = calculateFibaEvaluation({ ...m, points: pts });
     totalPts += pts;
     totalQuickScore += qs;
+    if (fiba !== null) {
+      totalFiba += fiba;
+      fibaMatchCount += 1;
+    }
 
     const min = parseInt(m.minutes, 10) || 0;
     if (min > 0) {
@@ -142,6 +150,7 @@ export function StatsDashboard({ onNavigateToProgression }) {
 
   const avgPts = matchCount > 0 ? (totalPts / matchCount).toFixed(1) : '0';
   const avgQS = matchCount > 0 ? (totalQuickScore / matchCount).toFixed(1) : '0';
+  const avgFiba = fibaMatchCount > 0 ? (totalFiba / fibaMatchCount).toFixed(1) : null;
   const avgMin = timedMatchCount > 0 ? (totalMinutes / timedMatchCount).toFixed(1) : '0';
   const winRate = (wins + losses) > 0 ? Math.round((wins / (wins + losses)) * 100) : 0;
 
@@ -366,6 +375,20 @@ export function StatsDashboard({ onNavigateToProgression }) {
           </div>
         </div>
 
+        <div className="bg-slate-850/90 border border-emerald-500/35 p-3.5 rounded-3xl">
+          <div className="text-[10px] font-bold uppercase text-emerald-400 tracking-wider">
+            Éval FIBA Moy.
+          </div>
+          <div className="text-3xl font-black font-mono text-emerald-300 mt-1">
+            {avgFiba !== null ? avgFiba : '--'} <span className="text-xs font-normal text-emerald-400/80">FIBA</span>
+          </div>
+          <div className="text-[11px] text-slate-400 mt-1">
+            {fibaMatchCount > 0
+              ? `Sur ${fibaMatchCount} match${fibaMatchCount > 1 ? 's' : ''} suivi${fibaMatchCount > 1 ? 's' : ''}`
+              : 'Suivre les tirs ratés'}
+          </div>
+        </div>
+
         <div className="bg-slate-850/80 border border-slate-750 p-3.5 rounded-3xl">
           <div className="text-[10px] font-bold uppercase text-cyan-400 tracking-wider">
             Quick Score Moyen
@@ -390,18 +413,25 @@ export function StatsDashboard({ onNavigateToProgression }) {
             {wins} victoires • {losses} défaites
           </div>
         </div>
+      </div>
 
-        <div className="bg-slate-850/80 border border-slate-750 p-3.5 rounded-3xl">
-          <div className="text-[10px] font-bold uppercase text-purple-400 tracking-wider flex items-center gap-1">
-            <Target className="w-3 h-3" />
-            <span>Adresse Shoots</span>
+      {/* Bandeau compact Adresse Shoots (Entraînements) */}
+      <div className="bg-slate-850/80 border border-slate-750 px-4 py-3 rounded-2xl flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
+            <Target className="w-4 h-4" />
           </div>
-          <div className="text-3xl font-black font-mono text-purple-300 mt-1">
-            {workoutAccuracy}%
+          <div>
+            <div className="text-[10px] font-bold uppercase text-purple-400 tracking-wider">
+              Adresse Shoots (Entraînements)
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {totalShotsMade}/{totalShotsAttempted} tirs rentrés
+            </div>
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
-            {totalShotsMade}/{totalShotsAttempted} aux entraînements
-          </div>
+        </div>
+        <div className="text-xl font-black font-mono text-purple-300">
+          {workoutAccuracy}%
         </div>
       </div>
 
@@ -501,6 +531,7 @@ export function StatsDashboard({ onNavigateToProgression }) {
                 ? (parseInt(m.points, 10) || 0)
                 : calculatePoints(m.pts2Made, m.pts3Made, m.ftMade);
               const qs = calculateQuickScore({ ...m, points: pts });
+              const fiba = calculateFibaEvaluation({ ...m, points: pts });
               const cat = getCategory(qs, m.minutes, m);
               const parsed = parseResult(m.result);
               const sh = calculateMatchShootingStats(m);
@@ -540,8 +571,13 @@ export function StatsDashboard({ onNavigateToProgression }) {
                   </div>
 
                   <div className="flex items-center justify-between text-xs text-slate-300 pt-1 border-t border-slate-800/60">
-                    <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-orange-400 font-extrabold font-mono">{pts} pts</span>
+                      {fiba !== null && (
+                        <span className="bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 px-1.5 py-0.2 rounded-md font-black font-mono text-[11px]">
+                          {fiba} FIBA
+                        </span>
+                      )}
                       <span className="text-cyan-300 font-bold font-mono">{qs} QS</span>
                       {sh.tracked && sh.fgAtt > 0 && (
                         <span className="text-emerald-300 font-mono text-[11px]">

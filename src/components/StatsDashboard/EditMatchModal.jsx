@@ -559,16 +559,16 @@ export function EditMatchModal({ match, onClose, onUpdated }) {
           {/* 4. APERÇU EN DIRECT */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-around text-center">
             <div>
-              <span className="text-[10px] text-slate-400 block">Quick Score</span>
-              <span className="text-base font-black font-mono text-cyan-300">{calculatedQS}</span>
-            </div>
-            <div>
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-[10px] text-emerald-400 font-bold block">
                 {calculatedFibaEval !== null ? 'Éval FIBA' : 'Efficacité'}
               </span>
-              <span className="text-base font-black font-mono text-emerald-400">
+              <span className="text-base font-black font-mono text-emerald-300">
                 {calculatedFibaEval !== null ? calculatedFibaEval : calculatedEff}
               </span>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-400 block">Quick Score</span>
+              <span className="text-base font-black font-mono text-cyan-300">{calculatedQS}</span>
             </div>
             <div>
               <span className="text-[10px] text-slate-400 block">Val. Ajoutée</span>

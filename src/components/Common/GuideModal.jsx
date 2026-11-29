@@ -71,7 +71,10 @@ export function GuideModal({ onClose }) {
                 </div>
                 <ul className="space-y-1.5 text-slate-300 text-[11px]">
                   <li>
-                    <strong className="text-white">• Scoring divisé (2 PTS, 3 PTS, LF) :</strong> Touchez la zone colorée haute quand le panier est <strong>réussi</strong>, ou la bande sombre <span className="text-rose-300 font-bold">✕ Raté</span> juste en dessous lorsqu'il est manqué.
+                    <strong className="text-white">• Temps de jeu en direct :</strong> Touchez la grande barre dédiée en haut (<span className="text-emerald-300 font-bold">En jeu</span> / <span className="text-amber-300 font-bold">Banc</span>) pour lancer ou mettre en pause le chronomètre, ou ajustez avec <strong>-1m / +1m</strong>.
+                  </li>
+                  <li>
+                    <strong className="text-white">• Scoring divisé (2 PTS, 3 PTS, 1 PT LF) :</strong> Touchez la zone haute <strong>✓ RÉUSSI</strong> quand le panier est marqué, ou le bouton rouge <strong>✕ RATÉ</strong> juste en dessous lorsqu'il est manqué.
                   </li>
                   <li>
                     <strong className="text-white">• Impact Positif :</strong> <span className="text-cyan-300 font-bold">AST</span> (Passe décisive), <span className="text-blue-300 font-bold">STL</span> (Interception) et <span className="text-violet-300 font-bold">DEF</span> (Contre / ballon sauvé).
@@ -110,15 +113,33 @@ export function GuideModal({ onClose }) {
 
           {tab === 'scores' && (
             <>
-              <div className="bg-slate-850/90 border border-slate-800 rounded-2xl p-3.5 space-y-2">
-                <div className="font-black text-cyan-300 uppercase text-[11px] tracking-wider">
-                  Quick Score (QS) — Impact Global
+              <div className="bg-slate-850/90 border border-emerald-500/35 rounded-2xl p-3.5 space-y-2">
+                <div className="font-black text-emerald-400 uppercase text-[11px] tracking-wider">
+                  Évaluation FIBA officielle (Référence)
                 </div>
-                <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2 font-mono text-[10px] text-cyan-200 leading-relaxed">
-                  QS brut = Pts + REB + (AST×2) + (STL×2) + (DEF×2) − (TO×2) − PF
+                <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2 font-mono text-[10px] text-emerald-300 leading-relaxed">
+                  Éval FIBA = (Pts + REB + AST + STL + DEF) − (Tirs ratés + LF ratés + TO)
                 </div>
                 <p className="text-slate-300 text-[11px]">
-                  <strong>Astuce d'équité :</strong> Si le match dure <strong>20 min</strong> (tournoi) ou <strong>32 min</strong> (U13/U15), le QS est automatiquement ramené sur une base de 40 min (<code className="text-amber-300">× 40 / durée</code>) pour rester comparable d'une compétition à l'autre.
+                  Calculée automatiquement dès que les paniers ratés sont suivis : c'est la formule officielle d'efficacité utilisée en compétition.
+                </p>
+                <p className="text-slate-300 text-[11px]">
+                  <strong>• Valeur Ajoutée (VA)</strong> : mesure l'efficacité offensive par minute passée sur le terrain par rapport au rythme de l'équipe (<code className="text-amber-300">100</code> = dans le rythme moyen du 5 majeur).
+                </p>
+                <p className="text-slate-300 text-[11px]">
+                  <strong>• Ratio AST / TO</strong> : indique la propreté du jeu de passe (au-dessus de <strong>1.5</strong> : très propre).
+                </p>
+              </div>
+
+              <div className="bg-slate-850/90 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+                <div className="font-black text-cyan-300 uppercase text-[11px] tracking-wider">
+                  Quick Score (QS) — Impact Brut du Match
+                </div>
+                <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2 font-mono text-[10px] text-cyan-200 leading-relaxed">
+                  QS = Pts + REB + (AST×2) + (STL×2) + (DEF×2) − (TO×2) − PF
+                </div>
+                <p className="text-slate-300 text-[11px]">
+                  Score d'impact brut reflétant directement l'activité réelle du joueur sur le match, sans ajustement lié à la durée totale de la rencontre.
                 </p>
                 <div className="grid grid-cols-5 gap-1 text-center text-[9px] font-bold pt-1">
                   <div className="bg-red-500/15 text-red-300 border border-red-500/30 rounded-lg py-1">🔴 ≤10<br />Faible</div>
@@ -127,22 +148,6 @@ export function GuideModal({ onClose }) {
                   <div className="bg-teal-500/15 text-teal-300 border border-teal-500/30 rounded-lg py-1">🟢 31-40<br />Très bon</div>
                   <div className="bg-purple-500/15 text-purple-300 border border-purple-500/30 rounded-lg py-1">⭐ &gt;40<br />Excellent</div>
                 </div>
-              </div>
-
-              <div className="bg-slate-850/90 border border-slate-800 rounded-2xl p-3.5 space-y-2">
-                <div className="font-black text-emerald-400 uppercase text-[11px] tracking-wider">
-                  Évaluation FIBA & Valeur Ajoutée
-                </div>
-                <p className="text-slate-300 text-[11px]">
-                  <strong>• Éval FIBA réelle</strong> (si tirs ratés suivis) : <br />
-                  <code className="text-emerald-300 font-mono text-[10px]">Pts + REB + AST + STL + DEF − PF − Tirs ratés − TO</code>
-                </p>
-                <p className="text-slate-300 text-[11px]">
-                  <strong>• Valeur Ajoutée (VA)</strong> : mesure l'efficacité offensive par minute passée sur le terrain par rapport au rythme de l'équipe (<code className="text-amber-300">100</code> = dans le rythme moyen du 5 majeur).
-                </p>
-                <p className="text-slate-300 text-[11px]">
-                  <strong>• Ratio AST / TO</strong> : indique la propreté du jeu de passe (au-dessus de <strong>1.5</strong> : très propre).
-                </p>
               </div>
 
               <div className="bg-slate-850/90 border border-slate-800 rounded-2xl p-3.5 space-y-2">

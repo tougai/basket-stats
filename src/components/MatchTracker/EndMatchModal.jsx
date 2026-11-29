@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   calculatePoints,
   calculateMatchShootingStats,
+  calculateFibaEvaluation,
+  calculateQuickScore,
   resolveRebounds,
   formatMatchResult,
   parseResult
@@ -43,6 +45,17 @@ export function EndMatchModal({
   const shooting = calculateMatchShootingStats(matchData);
   const { reb, dreb, oreb } = resolveRebounds(matchData);
   const finalMinutes = elapsedSeconds > 0 ? Math.max(1, Math.round(elapsedSeconds / 60)) : (matchData.minutes || 0);
+  const previewMatch = {
+    ...matchData,
+    points: calculatedPts,
+    reb,
+    dreb,
+    oreb,
+    shotsTracked: true,
+    minutes: finalMinutes
+  };
+  const fibaEval = calculateFibaEvaluation(previewMatch);
+  const quickScore = calculateQuickScore(previewMatch);
 
   // Analyse en direct du score
   const teamScoreNum = parseInt(teamScore, 10);
@@ -250,9 +263,19 @@ export function EndMatchModal({
 
           {/* 3. MINI RÉCAPITULATIF DU JOUEUR */}
           <div className="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-3">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center justify-between">
-              <span>Bilan du match : {activePlayer?.name}</span>
-              <span className="text-orange-400 font-mono font-bold">{calculatedPts} points</span>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center justify-between gap-1.5 flex-wrap">
+              <span>Bilan : {activePlayer?.name}</span>
+              <div className="flex items-center gap-1.5 font-mono font-bold">
+                <span className="text-orange-400">{calculatedPts} pts</span>
+                {fibaEval !== null && (
+                  <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1.5 py-0.2 rounded-md">
+                    {fibaEval} FIBA
+                  </span>
+                )}
+                <span className="bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 px-1.5 py-0.2 rounded-md">
+                  {quickScore} QS
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-1.5 text-center text-[10px] font-mono">

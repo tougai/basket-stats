@@ -1,7 +1,14 @@
 import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { Trophy, ArrowRight, Share2, MessageSquare } from 'lucide-react';
-import { getCategory, getMatchPlayStatus, calculateMatchShootingStats, resolveRebounds } from '../../utils/formulas';
+import {
+  getCategory,
+  getMatchPlayStatus,
+  calculateMatchShootingStats,
+  calculateFibaEvaluation,
+  calculateQuickScore,
+  resolveRebounds
+} from '../../utils/formulas';
 
 export function MatchSuccessModal({ match, onClose, onGoToStats, onShare }) {
   useEffect(() => {
@@ -19,7 +26,9 @@ export function MatchSuccessModal({ match, onClose, onGoToStats, onShare }) {
   if (!match) return null;
 
   const status = getMatchPlayStatus(match);
-  const category = getCategory(match.quickScore, match.minutes, match);
+  const qs = calculateQuickScore(match);
+  const fibaEval = calculateFibaEvaluation(match);
+  const category = getCategory(qs, match.minutes, match);
   const shooting = calculateMatchShootingStats(match);
   const { reb, dreb, oreb } = resolveRebounds(match);
 
@@ -62,10 +71,19 @@ export function MatchSuccessModal({ match, onClose, onGoToStats, onShare }) {
             </div>
           )}
 
+          {fibaEval !== null && (
+            <div className="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-2.5 py-1.5">
+              <span className="text-xs text-emerald-300 font-bold">Évaluation FIBA officielle :</span>
+              <span className="text-base font-mono font-black text-emerald-300">
+                {fibaEval} FIBA
+              </span>
+            </div>
+          )}
+
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-400 font-medium">Quick Score :</span>
             <span className="text-base font-mono font-black text-cyan-300">
-              {match.quickScore} QS
+              {qs} QS
             </span>
           </div>
 

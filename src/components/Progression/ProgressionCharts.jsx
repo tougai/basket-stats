@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import {
   calculatePoints,
   calculateQuickScore,
+  calculateFibaEvaluation,
   calculateValeurAjoutee,
   calculateMatchShootingStats,
   getMatchPlayStatus,
@@ -82,6 +83,7 @@ export function ProgressionCharts({ onNavigateToMatch }) {
         ? (parseInt(m.points, 10) || 0)
         : calculatePoints(m.pts2Made, m.pts3Made, m.ftMade);
       const qs = calculateQuickScore({ ...m, points: pts });
+      const fibaEval = calculateFibaEvaluation({ ...m, points: pts });
       const mins = parseInt(m.minutes, 10) || 0;
       const cat = getCategory(qs, mins, m);
       const parsed = parseResult(m.result);
@@ -100,6 +102,7 @@ export function ProgressionCharts({ onNavigateToMatch }) {
         status,
         points: pts,
         quickScore: qs,
+        fibaEval,
         minutes: mins,
         va,
         matchDuration: m.matchDuration || 40,
@@ -128,6 +131,9 @@ export function ProgressionCharts({ onNavigateToMatch }) {
 
   // Points filtrés selon la métrique active du graphique principal
   const chartPoints = useMemo(() => {
+    if (selectedMetric === 'fibaEval') {
+      return dataPoints.filter(p => p.fibaEval !== null && p.fibaEval !== undefined);
+    }
     if (selectedMetric === 'accuracy') {
       return dataPoints.filter(p => p[accuracyType] !== null && p[accuracyType] !== undefined);
     }
@@ -145,6 +151,11 @@ export function ProgressionCharts({ onNavigateToMatch }) {
   const avgPoints = totalMatches > 0 ? (totalPoints / totalMatches).toFixed(1) : '0.0';
   const totalQS = dataPoints.reduce((acc, p) => acc + p.quickScore, 0);
   const avgQS = totalMatches > 0 ? (totalQS / totalMatches).toFixed(1) : '0.0';
+
+  const fibaPoints = dataPoints.filter(p => p.fibaEval !== null && p.fibaEval !== undefined);
+  const avgFiba = fibaPoints.length > 0
+    ? (fibaPoints.reduce((acc, p) => acc + p.fibaEval, 0) / fibaPoints.length).toFixed(1)
+    : null;
 
   const timedPoints = dataPoints.filter(p => p.status === 'played' && p.minutes > 0);
   const avgMinutes = timedPoints.length > 0
@@ -185,8 +196,17 @@ export function ProgressionCharts({ onNavigateToMatch }) {
         opponent: 'Aucun',
         date: ''
       });
+    const trackedFiba = dataPoints.filter(p => p.fibaEval !== null && p.fibaEval !== undefined);
+    const bestFiba = trackedFiba.length > 0
+      ? trackedFiba.reduce(
+          (best, p) => (p.fibaEval > best.val ? { val: p.fibaEval, opponent: p.opponent, date: p.date } : best),
+          { val: trackedFiba[0].fibaEval, opponent: trackedFiba[0].opponent, date: trackedFiba[0].date }
+        )
+      : null;
+
     return {
       points: bestOf('points'),
+      fibaEval: bestFiba,
       quickScore: bestOf('quickScore'),
       ast: bestOf('ast'),
       reb: bestOf('reb'),
@@ -274,6 +294,8 @@ export function ProgressionCharts({ onNavigateToMatch }) {
       const n = list.length;
       let pts = 0;
       let qs = 0;
+      let fibaSum = 0;
+      let fibaCount = 0;
       let reb = 0;
       let ast = 0;
       let stl = 0;
@@ -289,6 +311,11 @@ export function ProgressionCharts({ onNavigateToMatch }) {
           : calculatePoints(m.pts2Made, m.pts3Made, m.ftMade);
         pts += p;
         qs += calculateQuickScore({ ...m, points: p });
+        const fiba = calculateFibaEvaluation({ ...m, points: p });
+        if (fiba !== null) {
+          fibaSum += fiba;
+          fibaCount += 1;
+        }
         reb += resolveRebounds(m).reb;
         ast += parseInt(m.ast, 10) || 0;
         stl += parseInt(m.stl, 10) || 0;
@@ -309,6 +336,7 @@ export function ProgressionCharts({ onNavigateToMatch }) {
         count: n,
         ptsPerGame: Number((pts / n).toFixed(1)),
         qsPerGame: Number((qs / n).toFixed(1)),
+        fibaPerGame: fibaCount > 0 ? Number((fibaSum / fibaCount).toFixed(1)) : null,
         rebPerGame: Number((reb / n).toFixed(1)),
         astPerGame: Number((ast / n).toFixed(1)),
         stlPerGame: Number((stl / n).toFixed(1)),
@@ -368,8 +396,9 @@ export function ProgressionCharts({ onNavigateToMatch }) {
   // Couleurs dynamiques du graphique
   const metricColorMap = {
     points: { hex: '#F97316', dot: '#FB923C', stroke: '#C2410C', gradId: 'curveGradientPoints' },
+    fibaEval: { hex: '#10B981', dot: '#34D399', stroke: '#047857', gradId: 'curveGradientFiba' },
     quickScore: { hex: '#06B6D4', dot: '#38BDF8', stroke: '#0284C7', gradId: 'curveGradientQS' },
-    accuracy: { hex: '#10B981', dot: '#34D399', stroke: '#047857', gradId: 'curveGradientAcc' },
+    accuracy: { hex: '#22C55E', dot: '#4ADE80', stroke: '#15803D', gradId: 'curveGradientAcc' },
     minutes: { hex: '#14B8A6', dot: '#2DD4BF', stroke: '#0F766E', gradId: 'curveGradientMins' },
     va: { hex: '#F59E0B', dot: '#FBBF24', stroke: '#B45309', gradId: 'curveGradientVA' }
   };
@@ -384,10 +413,14 @@ export function ProgressionCharts({ onNavigateToMatch }) {
   const plotHeight = svgHeight - padTop - padBottom;
 
   const currentValues = chartPoints.map(metricValue);
+  const minVal = (selectedMetric === 'fibaEval' || selectedMetric === 'quickScore')
+    ? Math.min(0, ...currentValues)
+    : 0;
   const maxVal = selectedMetric === 'accuracy'
     ? 100
+    : selectedMetric === 'fibaEval'
+    ? Math.max(...currentValues, 10)
     : Math.max(...currentValues, selectedMetric === 'points' ? 15 : 20, 5);
-  const minVal = 0;
 
   const getCoordinates = (index, val) => {
     const n = chartPoints.length;
@@ -396,6 +429,8 @@ export function ProgressionCharts({ onNavigateToMatch }) {
     const y = padTop + plotHeight - ratio * plotHeight;
     return { x, y };
   };
+
+  const zeroY = getCoordinates(0, 0).y;
 
   const pointsString = chartPoints
     .map((p, idx) => {
@@ -411,13 +446,15 @@ export function ProgressionCharts({ onNavigateToMatch }) {
     })
     .join(' ');
 
+  const areaBaselineY = minVal < 0 ? zeroY : padTop + plotHeight;
   const areaString = chartPoints.length > 1
-    ? `${pointsString} ${getCoordinates(chartPoints.length - 1, 0).x},${padTop + plotHeight} ${getCoordinates(0, 0).x},${padTop + plotHeight}`
+    ? `${pointsString} ${getCoordinates(chartPoints.length - 1, 0).x},${areaBaselineY} ${getCoordinates(0, 0).x},${areaBaselineY}`
     : '';
 
   const avgVal = (() => {
-    if (chartPoints.length === 0) return 0;
+    if (chartPoints.length === 0) return null;
     if (selectedMetric === 'points') return parseFloat(avgPoints);
+    if (selectedMetric === 'fibaEval') return avgFiba !== null ? parseFloat(avgFiba) : null;
     if (selectedMetric === 'quickScore') return parseFloat(avgQS);
     if (selectedMetric === 'minutes') return avgMinutes;
     if (selectedMetric === 'va') return avgVA;
@@ -425,10 +462,12 @@ export function ProgressionCharts({ onNavigateToMatch }) {
       const avg = chartPoints.reduce((a, p) => a + metricValue(p), 0) / chartPoints.length;
       return Number(avg.toFixed(1));
     }
-    return 0;
+    return null;
   })();
 
-  const avgY = padTop + plotHeight - ((avgVal - minVal) / (maxVal - minVal || 1)) * plotHeight;
+  const avgY = avgVal !== null
+    ? padTop + plotHeight - ((avgVal - minVal) / (maxVal - minVal || 1)) * plotHeight
+    : padTop + plotHeight;
 
   const activeDetailPoint = selectedPointIndex !== null && chartPoints[selectedPointIndex]
     ? chartPoints[selectedPointIndex]
@@ -538,6 +577,58 @@ export function ProgressionCharts({ onNavigateToMatch }) {
               </div>
             </div>
 
+            <div className="bg-slate-850/90 border border-emerald-500/35 p-3.5 rounded-3xl">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase text-emerald-400 tracking-wider flex items-center gap-1">
+                  <Award className="w-3 h-3" />
+                  <span>Record Éval FIBA</span>
+                </span>
+                <span className="text-[10px] font-mono text-slate-400">
+                  {records.fibaEval ? records.fibaEval.date : ''}
+                </span>
+              </div>
+              <div className="text-3xl font-black font-mono text-emerald-300 mt-1">
+                {records.fibaEval ? records.fibaEval.val : '--'}{' '}
+                <span className="text-xs font-normal text-emerald-400/80">FIBA</span>
+              </div>
+              <div className="text-[11px] text-slate-400 mt-1 truncate">
+                {records.fibaEval ? `vs ${records.fibaEval.opponent}` : 'Suivre les tirs ratés'}
+              </div>
+            </div>
+
+            <div className="bg-slate-850/80 border border-slate-750 p-3.5 rounded-3xl">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase text-orange-400 tracking-wider flex items-center gap-1">
+                  <Flame className="w-3 h-3" />
+                  <span>Moyenne Points</span>
+                </span>
+              </div>
+              <div className="text-3xl font-black font-mono text-white mt-1">
+                {avgPoints} <span className="text-xs font-normal text-slate-400">pts/m</span>
+              </div>
+              <div className={`text-[11px] font-semibold mt-1 flex items-center gap-1 ${trendColor}`}>
+                {React.createElement(trendIcon, { className: 'w-3 h-3 shrink-0' })}
+                <span className="truncate">{trendText}</span>
+              </div>
+            </div>
+
+            <div className="bg-slate-850/90 border border-emerald-500/35 p-3.5 rounded-3xl">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase text-emerald-400 tracking-wider flex items-center gap-1">
+                  <TrendingUp className="w-3 h-3" />
+                  <span>Éval FIBA Moy.</span>
+                </span>
+              </div>
+              <div className="text-3xl font-black font-mono text-emerald-300 mt-1">
+                {avgFiba ?? '--'} <span className="text-xs font-normal text-emerald-400/80">/m</span>
+              </div>
+              <div className="text-[11px] text-slate-400 mt-1">
+                {fibaPoints.length > 0
+                  ? `${fibaPoints.length} match${fibaPoints.length > 1 ? 's' : ''} suivi${fibaPoints.length > 1 ? 's' : ''}`
+                  : 'Aucun match suivi'}
+              </div>
+            </div>
+
             <div className="bg-slate-850/80 border border-slate-750 p-3.5 rounded-3xl">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase text-cyan-400 tracking-wider flex items-center gap-1">
@@ -555,23 +646,11 @@ export function ProgressionCharts({ onNavigateToMatch }) {
             </div>
 
             <div className="bg-slate-850/80 border border-slate-750 p-3.5 rounded-3xl">
-              <div className="text-[10px] font-bold uppercase text-orange-400 tracking-wider flex items-center gap-1">
-                <Flame className="w-3 h-3" />
-                <span>Moyenne Points</span>
-              </div>
-              <div className="text-3xl font-black font-mono text-white mt-1">
-                {avgPoints} <span className="text-xs font-normal text-slate-400">pts/m</span>
-              </div>
-              <div className={`text-[11px] font-semibold mt-1 flex items-center gap-1 ${trendColor}`}>
-                {React.createElement(trendIcon, { className: 'w-3 h-3 shrink-0' })}
-                <span className="truncate">{trendText}</span>
-              </div>
-            </div>
-
-            <div className="bg-slate-850/80 border border-slate-750 p-3.5 rounded-3xl">
-              <div className="text-[10px] font-bold uppercase text-purple-400 tracking-wider flex items-center gap-1">
-                <TrendingUp className="w-3 h-3" />
-                <span>Impact Moyen</span>
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase text-purple-400 tracking-wider flex items-center gap-1">
+                  <TrendingUp className="w-3 h-3" />
+                  <span>Quick Score Moy.</span>
+                </span>
               </div>
               <div className="text-3xl font-black font-mono text-purple-300 mt-1">
                 {avgQS} <span className="text-xs font-normal text-slate-400">QS/m</span>
@@ -595,13 +674,14 @@ export function ProgressionCharts({ onNavigateToMatch }) {
             </div>
 
             {/* Sélecteur de métrique */}
-            <div className="grid grid-cols-5 bg-slate-900 border border-slate-800 rounded-xl p-0.5 text-[10px] font-bold gap-0.5">
+            <div className="grid grid-cols-6 bg-slate-900 border border-slate-800 rounded-xl p-0.5 text-[10px] font-bold gap-0.5">
               {[
                 { id: 'points', label: 'Points', activeClass: 'bg-orange-500 text-white' },
+                { id: 'fibaEval', label: 'FIBA', activeClass: 'bg-emerald-500 text-white' },
                 { id: 'quickScore', label: 'QS', activeClass: 'bg-cyan-500 text-white' },
-                { id: 'accuracy', label: 'Adresse %', activeClass: 'bg-emerald-500 text-white' },
-                { id: 'minutes', label: 'Minutes', activeClass: 'bg-teal-500 text-white' },
-                { id: 'va', label: 'Val. Aj.', activeClass: 'bg-amber-500 text-slate-950' }
+                { id: 'accuracy', label: 'Tir %', activeClass: 'bg-green-500 text-white' },
+                { id: 'minutes', label: 'Min', activeClass: 'bg-teal-500 text-white' },
+                { id: 'va', label: 'VA', activeClass: 'bg-amber-500 text-slate-950' }
               ].map(m => (
                 <button
                   key={m.id}
@@ -649,7 +729,9 @@ export function ProgressionCharts({ onNavigateToMatch }) {
 
             {chartPoints.length === 0 ? (
               <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
-                {selectedMetric === 'accuracy'
+                {selectedMetric === 'fibaEval'
+                  ? 'Aucun match avec tirs manqués suivis sur cette sélection. L\'évaluation FIBA officielle s\'affiche dès que les tirs ratés sont enregistrés.'
+                  : selectedMetric === 'accuracy'
                   ? 'Aucun match avec tirs manqués suivis sur cette sélection. Enregistrez les ratés au prochain match pour voir la courbe d\'adresse !'
                   : 'Aucune donnée disponible pour cette métrique sur la sélection.'}
               </div>
@@ -662,13 +744,17 @@ export function ProgressionCharts({ onNavigateToMatch }) {
                         <stop offset="0%" stopColor="#F97316" stopOpacity="0.35" />
                         <stop offset="100%" stopColor="#F97316" stopOpacity="0.0" />
                       </linearGradient>
+                      <linearGradient id="curveGradientFiba" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#10B981" stopOpacity="0.35" />
+                        <stop offset="100%" stopColor="#10B981" stopOpacity="0.0" />
+                      </linearGradient>
                       <linearGradient id="curveGradientQS" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#06B6D4" stopOpacity="0.35" />
                         <stop offset="100%" stopColor="#06B6D4" stopOpacity="0.0" />
                       </linearGradient>
                       <linearGradient id="curveGradientAcc" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#10B981" stopOpacity="0.35" />
-                        <stop offset="100%" stopColor="#10B981" stopOpacity="0.0" />
+                        <stop offset="0%" stopColor="#22C55E" stopOpacity="0.35" />
+                        <stop offset="100%" stopColor="#22C55E" stopOpacity="0.0" />
                       </linearGradient>
                       <linearGradient id="curveGradientMins" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#14B8A6" stopOpacity="0.35" />
@@ -684,8 +770,13 @@ export function ProgressionCharts({ onNavigateToMatch }) {
                     <line x1={padX} y1={padTop + plotHeight / 2} x2={svgWidth - padX} y2={padTop + plotHeight / 2} stroke="#334155" strokeDasharray="2,3" strokeWidth="1" />
                     <line x1={padX} y1={padTop + plotHeight} x2={svgWidth - padX} y2={padTop + plotHeight} stroke="#475569" strokeWidth="1" />
 
+                    {/* Axe zéro si valeurs négatives */}
+                    {minVal < 0 && (
+                      <line x1={padX} y1={zeroY} x2={svgWidth - padX} y2={zeroY} stroke="#64748B" strokeDasharray="3,2" strokeWidth="1" />
+                    )}
+
                     {/* Ligne de moyenne */}
-                    {avgVal > 0 && (
+                    {avgVal !== null && (
                       <g>
                         <line
                           x1={padX}
@@ -837,6 +928,14 @@ export function ProgressionCharts({ onNavigateToMatch }) {
                           {activeDetailPoint.points}
                         </div>
                       </div>
+                      <div className="bg-slate-850 p-2 rounded-xl border border-emerald-500/25">
+                        <div className="text-[9px] uppercase font-bold text-emerald-400">Éval FIBA</div>
+                        <div className="text-base font-black font-mono text-emerald-300 mt-0.5">
+                          {activeDetailPoint.fibaEval !== null && activeDetailPoint.fibaEval !== undefined
+                            ? activeDetailPoint.fibaEval
+                            : '--'}
+                        </div>
+                      </div>
                       <div className="bg-slate-850 p-2 rounded-xl">
                         <div className="text-[9px] uppercase font-bold text-cyan-400">Quick Score</div>
                         <div className="text-base font-black font-mono text-cyan-300 mt-0.5">
@@ -844,26 +943,19 @@ export function ProgressionCharts({ onNavigateToMatch }) {
                         </div>
                       </div>
                       <div className="bg-slate-850 p-2 rounded-xl">
-                        <div className="text-[9px] uppercase font-bold text-emerald-400">
+                        <div className="text-[9px] uppercase font-bold text-teal-400">
                           {activeDetailPoint.shooting.tracked ? 'Adresse FG' : 'Minutes'}
                         </div>
-                        <div className="text-base font-black font-mono text-emerald-300 mt-0.5">
+                        <div className="text-base font-black font-mono text-teal-300 mt-0.5">
                           {activeDetailPoint.shooting.tracked && activeDetailPoint.shooting.fgPct !== null
                             ? `${activeDetailPoint.shooting.fgPct}%`
                             : (activeDetailPoint.status === 'pending_minutes' ? '⏱️' : `${activeDetailPoint.minutes}m`)}
                         </div>
                       </div>
-                      <div className="bg-slate-850 p-2 rounded-xl">
-                        <div className="text-[9px] uppercase font-bold text-teal-400">Reb / Ast</div>
-                        <div className="text-base font-black font-mono text-teal-300 mt-0.5">
-                          {activeDetailPoint.reb}/{activeDetailPoint.ast}
-                        </div>
-                        {(activeDetailPoint.dreb > 0 || activeDetailPoint.oreb > 0 || activeDetailPoint.to > 0) && (
-                          <div className="text-[9px] text-slate-400 font-mono">
-                            {activeDetailPoint.dreb}D/{activeDetailPoint.oreb}O{activeDetailPoint.to > 0 ? ` • ${activeDetailPoint.to} TO` : ''}
-                          </div>
-                        )}
-                      </div>
+                    </div>
+
+                    <div className="text-[10px] text-slate-400 font-mono text-center pt-2 mt-2 border-t border-slate-800/60">
+                      Reb {activeDetailPoint.reb} ({activeDetailPoint.dreb}D/{activeDetailPoint.oreb}O) • {activeDetailPoint.ast} AST • {activeDetailPoint.stl} STL • {activeDetailPoint.def} DEF • {activeDetailPoint.to} TO • {activeDetailPoint.status === 'pending_minutes' ? '⏱️ Min ?' : `${activeDetailPoint.minutes}m`}
                     </div>
                   </div>
                 )}
@@ -934,6 +1026,9 @@ export function ProgressionCharts({ onNavigateToMatch }) {
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
                 {[
                   { label: 'Pts / m', cur: seasonComparison.current.ptsPerGame, prev: seasonComparison.prev.ptsPerGame, unit: '' },
+                  ...((seasonComparison.current.fibaPerGame !== null || seasonComparison.prev.fibaPerGame !== null)
+                    ? [{ label: 'FIBA / m', cur: seasonComparison.current.fibaPerGame ?? 0, prev: seasonComparison.prev.fibaPerGame ?? 0, unit: '' }]
+                    : []),
                   { label: 'QS / m', cur: seasonComparison.current.qsPerGame, prev: seasonComparison.prev.qsPerGame, unit: '' },
                   { label: 'Reb / m', cur: seasonComparison.current.rebPerGame, prev: seasonComparison.prev.rebPerGame, unit: '' },
                   { label: 'Ast / m', cur: seasonComparison.current.astPerGame, prev: seasonComparison.prev.astPerGame, unit: '' },
@@ -999,6 +1094,7 @@ export function ProgressionCharts({ onNavigateToMatch }) {
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
                 {[
                   { label: 'Points', rec: records.points },
+                  ...(records.fibaEval ? [{ label: 'Éval FIBA', rec: records.fibaEval }] : []),
                   { label: 'Passes', rec: records.ast },
                   { label: 'Rebonds', rec: records.reb },
                   { label: 'Interc.', rec: records.stl },

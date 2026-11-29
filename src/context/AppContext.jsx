@@ -12,6 +12,7 @@ import {
   calculatePoints,
   calculateQuickScore,
   calculateEfficiency,
+  calculateFibaEvaluation,
   calculateValeurAjoutee,
   parseResult
 } from '../utils/formulas';
@@ -680,8 +681,9 @@ export function AppProvider({ children }) {
       id: sharedMatchData.id || `match_${Date.now()}`,
       playerId,
       points: pts,
-      quickScore: sharedMatchData.quickScore ?? calculateQuickScore({ ...sharedMatchData, points: pts }),
+      quickScore: calculateQuickScore({ ...sharedMatchData, points: pts }),
       efficiency: sharedMatchData.efficiency ?? calculateEfficiency({ ...sharedMatchData, points: pts }),
+      fibaEval: calculateFibaEvaluation({ ...sharedMatchData, points: pts }),
       valeurAjoutee: sharedMatchData.valeurAjoutee ?? calculateValeurAjoutee(
         pts,
         parsedRes.teamScore,
