@@ -106,7 +106,9 @@ export function MatchSuccessModal({ match, onClose, onGoToStats, onShare }) {
           )}
 
           <div className="flex items-center justify-between">
-            <span className="text-xs text-slate-400 font-medium">Catégorie :</span>
+            <span className="text-xs text-slate-400 font-medium">
+              Catégorie{category.source ? ` (${category.source})` : ''} :
+            </span>
             <span className={`inline-flex items-center gap-1 text-xs font-black px-2 py-0.5 rounded-full border ${category.badgeClass}`}>
               <span>{category.emoji}</span>
               <span>{category.label}</span>

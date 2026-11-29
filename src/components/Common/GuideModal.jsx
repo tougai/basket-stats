@@ -121,9 +121,18 @@ export function GuideModal({ onClose }) {
                   Éval FIBA = (Pts + REB + AST + STL + DEF) − (Tirs ratés + LF ratés + TO)
                 </div>
                 <p className="text-slate-300 text-[11px]">
-                  Calculée automatiquement dès que les paniers ratés sont suivis : c'est la formule officielle d'efficacité utilisée en compétition.
+                  Utilisée automatiquement pour évaluer la performance dès que les tirs ratés sont suivis sur le match :
                 </p>
-                <p className="text-slate-300 text-[11px]">
+                <div className="grid grid-cols-2 gap-1 text-[10px] font-bold pt-0.5">
+                  <div className="bg-red-500/15 text-red-300 border border-red-500/30 rounded-lg px-2 py-1">🔴 &lt; 5 : Faible</div>
+                  <div className="bg-amber-500/15 text-amber-300 border border-amber-500/30 rounded-lg px-2 py-1">🟡 5 à 10 : Correct</div>
+                  <div className="bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 rounded-lg px-2 py-1">🟢 10 à 15 : Bon match</div>
+                  <div className="bg-teal-500/15 text-teal-300 border border-teal-500/30 rounded-lg px-2 py-1">🟢 15 à 20 : Très bon</div>
+                  <div className="bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 rounded-lg px-2 py-1">⭐ 20 à 25 : Excellent</div>
+                  <div className="bg-purple-500/15 text-purple-300 border border-purple-500/30 rounded-lg px-2 py-1">🔥 25 à 30 : Remarquable</div>
+                  <div className="col-span-2 bg-amber-400/20 text-amber-200 border border-amber-400/50 rounded-lg px-2 py-1 text-center">👑 30 et + : Match exceptionnel</div>
+                </div>
+                <p className="text-slate-300 text-[11px] pt-1">
                   <strong>• Valeur Ajoutée (VA)</strong> : mesure l'efficacité offensive par minute passée sur le terrain par rapport au rythme de l'équipe (<code className="text-amber-300">100</code> = dans le rythme moyen du 5 majeur).
                 </p>
                 <p className="text-slate-300 text-[11px]">
@@ -133,13 +142,13 @@ export function GuideModal({ onClose }) {
 
               <div className="bg-slate-850/90 border border-slate-800 rounded-2xl p-3.5 space-y-2">
                 <div className="font-black text-cyan-300 uppercase text-[11px] tracking-wider">
-                  Quick Score (QS) — Impact Brut du Match
+                  Quick Score (QS) — Anciens matchs & Impact brut
                 </div>
                 <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2 font-mono text-[10px] text-cyan-200 leading-relaxed">
                   QS = Pts + REB + (AST×2) + (STL×2) + (DEF×2) − (TO×2) − PF
                 </div>
                 <p className="text-slate-300 text-[11px]">
-                  Score d'impact brut reflétant directement l'activité réelle du joueur sur le match, sans ajustement lié à la durée totale de la rencontre.
+                  Score d'impact brut conservé comme barème de catégorie pour les anciens matchs historiques où les tirs ratés n'étaient pas enregistrés :
                 </p>
                 <div className="grid grid-cols-5 gap-1 text-center text-[9px] font-bold pt-1">
                   <div className="bg-red-500/15 text-red-300 border border-red-500/30 rounded-lg py-1">🔴 ≤10<br />Faible</div>

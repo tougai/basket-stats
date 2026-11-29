@@ -305,8 +305,93 @@ export function calculateQuickScore(match = {}) {
 }
 
 /**
- * Détermine la catégorie de performance d'après le Quick Score
- * et l'état de participation du match.
+ * Détermine la catégorie de performance d'après l'échelle officielle FIBA :
+ * - < 5     : Faible (faible contribution statistique)
+ * - 5 à 10  : Correct
+ * - 10 à 15 : Bon match
+ * - 15 à 20 : Très bon
+ * - 20 à 25 : Excellent
+ * - 25 à 30 : Remarquable (performance remarquable)
+ * - 30 et + : Exceptionnel (match exceptionnel)
+ */
+export function getFibaCategory(fibaEval = 0) {
+  const val = parseFloat(fibaEval) || 0;
+
+  if (val < 5) {
+    return {
+      label: 'Faible',
+      emoji: '🔴',
+      color: 'red',
+      source: 'FIBA',
+      badgeClass: 'bg-red-500/10 text-red-400 border-red-500/30',
+      pillClass: 'bg-red-500 text-white'
+    };
+  }
+  if (val < 10) {
+    return {
+      label: 'Correct',
+      emoji: '🟡',
+      color: 'yellow',
+      source: 'FIBA',
+      badgeClass: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
+      pillClass: 'bg-amber-500 text-slate-900'
+    };
+  }
+  if (val < 15) {
+    return {
+      label: 'Bon match',
+      emoji: '🟢',
+      color: 'emerald',
+      source: 'FIBA',
+      badgeClass: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+      pillClass: 'bg-emerald-500 text-white'
+    };
+  }
+  if (val < 20) {
+    return {
+      label: 'Très bon',
+      emoji: '🟢',
+      color: 'teal',
+      source: 'FIBA',
+      badgeClass: 'bg-teal-500/15 text-teal-300 border-teal-500/35',
+      pillClass: 'bg-teal-500 text-slate-950 font-bold'
+    };
+  }
+  if (val < 25) {
+    return {
+      label: 'Excellent',
+      emoji: '⭐',
+      color: 'cyan',
+      source: 'FIBA',
+      badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35',
+      pillClass: 'bg-cyan-500 text-slate-950 font-bold'
+    };
+  }
+  if (val < 30) {
+    return {
+      label: 'Remarquable',
+      emoji: '🔥',
+      color: 'purple',
+      source: 'FIBA',
+      badgeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/35',
+      pillClass: 'bg-gradient-to-r from-purple-500 to-indigo-500 text-white font-bold'
+    };
+  }
+
+  return {
+    label: 'Exceptionnel',
+    emoji: '👑',
+    color: 'gold',
+    source: 'FIBA',
+    badgeClass: 'bg-amber-400/20 text-amber-200 border-amber-400/50',
+    pillClass: 'bg-gradient-to-r from-amber-400 via-orange-500 to-amber-500 text-slate-950 font-black'
+  };
+}
+
+/**
+ * Détermine la catégorie de performance :
+ * - Utilise l'échelle officielle FIBA lorsque les tirs ratés sont suivis sur le match
+ * - Conserve l'échelle Quick Score (QS) pour les matchs historiques sans suivi des ratés
  */
 export function getCategory(quickScore = 0, minutes = 1, match = null) {
   const status = match ? getMatchPlayStatus(match) : ((parseInt(minutes, 10) || 0) === 0 ? 'absent' : 'played');
@@ -315,9 +400,17 @@ export function getCategory(quickScore = 0, minutes = 1, match = null) {
       label: 'Pas joué',
       emoji: '⚪',
       color: 'gray',
+      source: null,
       badgeClass: 'bg-slate-800 text-slate-400 border-slate-700',
       pillClass: 'bg-slate-700 text-slate-300'
     };
+  }
+
+  if (match && hasTrackedShots(match)) {
+    const fibaEval = calculateFibaEvaluation(match);
+    if (fibaEval !== null) {
+      return getFibaCategory(fibaEval);
+    }
   }
 
   const qs = parseInt(quickScore, 10) || 0;
@@ -327,6 +420,7 @@ export function getCategory(quickScore = 0, minutes = 1, match = null) {
       label: 'Faible',
       emoji: '🔴',
       color: 'red',
+      source: 'QS',
       badgeClass: 'bg-red-500/10 text-red-400 border-red-500/30',
       pillClass: 'bg-red-500 text-white'
     };
@@ -336,6 +430,7 @@ export function getCategory(quickScore = 0, minutes = 1, match = null) {
       label: 'Moyen',
       emoji: '🟡',
       color: 'yellow',
+      source: 'QS',
       badgeClass: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
       pillClass: 'bg-amber-500 text-slate-900'
     };
@@ -345,6 +440,7 @@ export function getCategory(quickScore = 0, minutes = 1, match = null) {
       label: 'Bon',
       emoji: '🟢',
       color: 'emerald',
+      source: 'QS',
       badgeClass: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
       pillClass: 'bg-emerald-500 text-white'
     };
@@ -354,6 +450,7 @@ export function getCategory(quickScore = 0, minutes = 1, match = null) {
       label: 'Très bon',
       emoji: '🟢',
       color: 'green',
+      source: 'QS',
       badgeClass: 'bg-teal-500/10 text-teal-300 border-teal-500/30',
       pillClass: 'bg-teal-500 text-slate-950 font-bold'
     };
@@ -363,6 +460,7 @@ export function getCategory(quickScore = 0, minutes = 1, match = null) {
     label: 'Excellent',
     emoji: '⭐',
     color: 'purple',
+    source: 'QS',
     badgeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
     pillClass: 'bg-gradient-to-r from-purple-500 to-indigo-500 text-white font-bold'
   };

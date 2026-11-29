@@ -100,7 +100,7 @@ export function MatchDetailModal({ match, player, onClose, onEdit, onShare }) {
     { code: 'S', name: 'Efficiency', value: eff },
     ...(fibaEval !== null ? [{ code: 'FIBA', name: 'Évaluation FIBA officielle', value: fibaEval, highlight: true }] : []),
     { code: 'T', name: 'Quick Score', value: qs, highlight: true },
-    { code: 'U', name: 'Catégorie', value: `${cat.emoji} ${cat.label}`, highlight: true },
+    { code: 'U', name: `Catégorie${cat.source ? ` (${cat.source})` : ''}`, value: `${cat.emoji} ${cat.label}`, highlight: true },
     ...(match.notes ? [{ code: 'NOTE', name: 'Commentaires', value: match.notes, highlight: true }] : [])
   ];
 

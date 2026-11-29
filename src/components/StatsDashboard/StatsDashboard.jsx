@@ -565,7 +565,10 @@ export function StatsDashboard({ onNavigateToProgression }) {
                       )}
                     </div>
 
-                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0 ${cat.badgeClass}`}>
+                    <span
+                      className={`text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0 ${cat.badgeClass}`}
+                      title={cat.source ? `Barème ${cat.source}` : undefined}
+                    >
                       {cat.emoji} {cat.label}
                     </span>
                   </div>
