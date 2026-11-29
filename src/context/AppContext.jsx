@@ -30,6 +30,7 @@ const STORAGE_KEY_DELETED_IDS = 'basket_stats_deleted_ids_v1';
 const STORAGE_KEY_BACKUP_META = 'basket_stats_backup_meta_v1';
 const STORAGE_KEY_SAFETY_SNAPSHOT = 'basket_stats_safety_snapshot_v1';
 const STORAGE_KEY_MIGRATION_V3 = 'basket_stats_migration_v3_done';
+const STORAGE_KEY_MIGRATION_V4 = 'basket_stats_migration_v4_shooting_done';
 const IDB_MIRROR_KEY = 'basket_stats_idb_mirror_v1';
 
 // Détection du paramètre secret ?demo=quentin ou ?quentin
@@ -70,6 +71,13 @@ export function AppProvider({ children }) {
       return false;
     }
   })();
+  const migrationV4DoneAtBoot = (() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_MIGRATION_V4) === '1';
+    } catch {
+      return false;
+    }
+  })();
 
   // Notification Toast éphémère
   const [toastMessage, setToastMessage] = useState('');
@@ -105,16 +113,17 @@ export function AppProvider({ children }) {
     return initialData.players?.[0]?.id || '';
   });
 
-  // 3. Matchs (avec migration unique V3 sans écraser les futures modifications)
+  // 3. Matchs (avec migrations V3 et V4 sans écraser les futures modifications)
   const [matches, setMatches] = useState(() => {
     if (autoLoadQuentinAtBoot) {
       return quentinData.matches || [];
     }
     const parsed = safeReadJSON(STORAGE_KEY_MATCHES);
     if (Array.isArray(parsed)) {
+      let currentMatches = parsed;
       if (!migrationDoneAtBoot) {
         const quentinDurations = new Map((quentinData.matches || []).map(qm => [qm.id, qm.matchDuration]));
-        return parsed.map(m => {
+        currentMatches = currentMatches.map(m => {
           let updated = m;
           if (m.matchDuration === undefined) {
             const dur = quentinDurations.get(m.id) || 40;
@@ -126,7 +135,25 @@ export function AppProvider({ children }) {
           return updated;
         });
       }
-      return parsed;
+      if (!migrationV4DoneAtBoot) {
+        const targetIds = new Set([
+          'match_2026-2027_3',
+          'match_2026-2027_5',
+          'match_2026-2027_7',
+          'match_2026-2027_8'
+        ]);
+        const quentinMatchesMap = new Map((quentinData.matches || []).map(qm => [qm.id, qm]));
+        currentMatches = currentMatches.map(m => {
+          if (targetIds.has(m.id)) {
+            const fresh = quentinMatchesMap.get(m.id);
+            if (fresh) {
+              return { ...m, ...fresh };
+            }
+          }
+          return m;
+        });
+      }
+      return currentMatches;
     }
     return initialData.matches || [];
   });
@@ -223,10 +250,11 @@ export function AppProvider({ children }) {
     return Boolean(safeReadJSON(STORAGE_KEY_SAFETY_SNAPSHOT, null));
   });
 
-  // Marquer la migration V3 comme exécutée
+  // Marquer les migrations V3 et V4 comme exécutées
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY_MIGRATION_V3, '1');
+      localStorage.setItem(STORAGE_KEY_MIGRATION_V4, '1');
     } catch {
       // Ignorer
     }
