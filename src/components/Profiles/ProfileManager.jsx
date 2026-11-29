@@ -12,7 +12,8 @@ import {
   X,
   Camera,
   RotateCw,
-  Undo2
+  Undo2,
+  BookOpen
 } from 'lucide-react';
 import { shareOrDownloadBackup } from '../../utils/storageUtils';
 import { compressImageFile } from '../../utils/imageUtils';
@@ -21,7 +22,7 @@ import QRCode from 'qrcode';
 
 const PUBLIC_APP_URL = 'https://tougai.github.io/basket-stats/';
 
-export function ProfileManager() {
+export function ProfileManager({ onOpenGuide }) {
   const {
     players,
     activePlayerId,
@@ -398,6 +399,17 @@ export function ProfileManager() {
           >
             <Undo2 className="w-3.5 h-3.5" />
             <span>Annuler le dernier remplacement (Copie de secours)</span>
+          </button>
+        )}
+
+        {onOpenGuide && (
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 border border-slate-750 rounded-xl text-xs font-bold text-orange-300 flex items-center justify-center gap-1.5 transition"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-orange-400" />
+            <span>📖 Guide d'utilisation & Calcul des scores</span>
           </button>
         )}
 

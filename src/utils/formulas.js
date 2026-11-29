@@ -67,6 +67,38 @@ export function parseResult(resultStr = '') {
 }
 
 /**
+ * Résout de manière cohérente les rebonds totaux, défensifs (DREB) et offensifs (OREB)
+ * avec rétrocompatibilité sur les matchs historiques où seul `reb` et `dreb` étaient stockés.
+ */
+export function resolveRebounds(match = {}) {
+  if (!match || typeof match !== 'object') {
+    return { reb: 0, dreb: 0, oreb: 0 };
+  }
+
+  if (match.oreb !== undefined && match.oreb !== null) {
+    const oreb = Math.max(0, parseInt(match.oreb, 10) || 0);
+    const dreb = Math.max(0, parseInt(match.dreb, 10) || 0);
+    return { reb: dreb + oreb, dreb, oreb };
+  }
+
+  const reb = Math.max(0, parseInt(match.reb, 10) || 0);
+  const dreb = Math.min(reb, Math.max(0, parseInt(match.dreb, 10) || 0));
+  const oreb = Math.max(0, reb - dreb);
+  return { reb, dreb, oreb };
+}
+
+/**
+ * Calcule le ratio Passes Décisives / Pertes de balle (AST / TO)
+ */
+export function calculateAstToRatio(ast = 0, to = 0) {
+  const a = parseInt(ast, 10) || 0;
+  const t = parseInt(to, 10) || 0;
+  if (t > 0) return Number((a / t).toFixed(2));
+  if (a > 0) return a;
+  return null;
+}
+
+/**
  * Détermine l'état de participation d'un joueur sur un match :
  * - 'played' : temps de jeu saisi (> 0 min)
  * - 'pending_minutes' : match joué (stats saisies), temps de jeu officiel en attente (0 min)
@@ -89,9 +121,11 @@ export function getMatchPlayStatus(match = {}) {
     (parseInt(match.ftMissed, 10) || 0) > 0 ||
     (parseInt(match.reb, 10) || 0) > 0 ||
     (parseInt(match.dreb, 10) || 0) > 0 ||
+    (parseInt(match.oreb, 10) || 0) > 0 ||
     (parseInt(match.ast, 10) || 0) > 0 ||
     (parseInt(match.stl, 10) || 0) > 0 ||
     (parseInt(match.def, 10) || 0) > 0 ||
+    (parseInt(match.to, 10) || 0) > 0 ||
     (parseInt(match.pf, 10) || 0) > 0;
 
   return hasStats ? 'pending_minutes' : 'absent';
@@ -229,7 +263,7 @@ function resolveMatchPoints(match = {}) {
  */
 export function calculateEfficiency(match = {}) {
   const pts = resolveMatchPoints(match);
-  const reb = parseInt(match.reb, 10) || 0;
+  const { reb } = resolveRebounds(match);
   const ast = parseInt(match.ast, 10) || 0;
   const stl = parseInt(match.stl, 10) || 0;
   const def = parseInt(match.def, 10) || 0;
@@ -239,28 +273,30 @@ export function calculateEfficiency(match = {}) {
 }
 
 /**
- * Calcule l'évaluation FIBA réelle (déduisant les tirs manqués) lorsque suivis
+ * Calcule l'évaluation FIBA réelle (déduisant les tirs manqués et balles perdues) lorsque suivis
  */
 export function calculateFibaEvaluation(match = {}) {
   if (!hasTrackedShots(match)) return null;
   const shooting = calculateMatchShootingStats(match);
-  return calculateEfficiency(match) - shooting.totalMissed;
+  const to = parseInt(match.to, 10) || 0;
+  return calculateEfficiency(match) - shooting.totalMissed - to;
 }
 
 /**
- * Calcule le Quick Score (Option A : formule historique conservée pour comparabilité)
- * Formule : Points + RebTot + (AST * 2) + (STL * 2) + (DEF * 2) - PF
+ * Calcule le Quick Score (symétrique : STL +2, TO -2)
+ * Formule : Points + RebTot + (AST * 2) + (STL * 2) + (DEF * 2) - (TO * 2) - PF
  * Normalisé sur une base de 40 minutes.
  */
 export function calculateQuickScore(match = {}, baseDuration = 40) {
   const pts = resolveMatchPoints(match);
-  const reb = parseInt(match.reb, 10) || 0;
+  const { reb } = resolveRebounds(match);
   const ast = parseInt(match.ast, 10) || 0;
   const stl = parseInt(match.stl, 10) || 0;
   const def = parseInt(match.def, 10) || 0;
+  const to = parseInt(match.to, 10) || 0;
   const pf = parseInt(match.pf, 10) || 0;
 
-  const rawScore = pts + reb + (ast * 2) + (stl * 2) + (def * 2) - pf;
+  const rawScore = pts + reb + (ast * 2) + (stl * 2) + (def * 2) - (to * 2) - pf;
 
   const matchDuration = parseFloat(match.matchDuration) || parseFloat(match.duration) || baseDuration;
   if (matchDuration <= 0 || matchDuration === baseDuration) {

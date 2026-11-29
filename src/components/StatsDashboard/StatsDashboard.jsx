@@ -548,6 +548,9 @@ export function StatsDashboard({ onNavigateToProgression }) {
                           {sh.fgMade}/{sh.fgAtt} ({sh.fgPct}%)
                         </span>
                       )}
+                      {(m.to || 0) > 0 && (
+                        <span className="text-rose-300 font-mono text-[11px]">{m.to} TO</span>
+                      )}
                       {status === 'pending_minutes' ? (
                         <button
                           type="button"

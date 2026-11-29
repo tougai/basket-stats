@@ -42,9 +42,11 @@ function createEmptyMatchData(season) {
     shotsTracked: true,
     reb: 0,
     dreb: 0,
+    oreb: 0,
     ast: 0,
     stl: 0,
     def: 0,
+    to: 0,
     pf: 0,
     timerAccumulatedSeconds: 0,
     timerStartedAt: null,
@@ -178,11 +180,15 @@ export function MatchTracker({ onNavigateToStats }) {
         { statKey, delta, label: actionLabel, timestamp: Date.now() }
       ].slice(-20);
 
-      return {
+      const next = {
         ...prev,
         [statKey]: newVal,
         undoStack: newStack
       };
+      if (statKey === 'dreb' || statKey === 'oreb') {
+        next.reb = (next.dreb || 0) + (next.oreb || 0);
+      }
+      return next;
     });
   };
 
@@ -190,10 +196,14 @@ export function MatchTracker({ onNavigateToStats }) {
     setMatchData(prev => {
       const prevVal = prev[statKey] || 0;
       if (prevVal <= 0) return prev;
-      return {
+      const next = {
         ...prev,
         [statKey]: prevVal - 1
       };
+      if (statKey === 'dreb' || statKey === 'oreb') {
+        next.reb = (next.dreb || 0) + (next.oreb || 0);
+      }
+      return next;
     });
   };
 
@@ -205,11 +215,15 @@ export function MatchTracker({ onNavigateToStats }) {
       const currentVal = prev[lastAction.statKey] || 0;
       const revertedVal = Math.max(0, currentVal - lastAction.delta);
 
-      return {
+      const next = {
         ...prev,
         [lastAction.statKey]: revertedVal,
         undoStack: stack
       };
+      if (lastAction.statKey === 'dreb' || lastAction.statKey === 'oreb') {
+        next.reb = (next.dreb || 0) + (next.oreb || 0);
+      }
+      return next;
     });
   };
 
@@ -224,6 +238,10 @@ export function MatchTracker({ onNavigateToStats }) {
     const currentElapsed = computeElapsedSeconds(matchData, Date.now());
     const finalMinutes = currentElapsed > 0 ? Math.max(1, Math.round(currentElapsed / 60)) : 0;
     const calculatedPts = calculatePoints(matchData.pts2Made, matchData.pts3Made, matchData.ftMade);
+
+    const drebVal = matchData.dreb || 0;
+    const orebVal = matchData.oreb || 0;
+    const totalRebVal = drebVal + orebVal > 0 ? drebVal + orebVal : (matchData.reb || 0);
 
     const fullMatch = {
       date: matchData.date.split('-').reverse().join('/'),
@@ -240,11 +258,13 @@ export function MatchTracker({ onNavigateToStats }) {
       pts3Missed: matchData.pts3Missed || 0,
       ftMissed: matchData.ftMissed || 0,
       shotsTracked: true,
-      reb: matchData.reb,
-      dreb: matchData.dreb || 0,
+      reb: totalRebVal,
+      dreb: drebVal,
+      oreb: orebVal,
       ast: matchData.ast,
       stl: matchData.stl,
       def: matchData.def,
+      to: matchData.to || 0,
       pf: matchData.pf,
       matchDuration: matchData.matchDuration || 40
     };
@@ -318,6 +338,9 @@ export function MatchTracker({ onNavigateToStats }) {
     (matchData.pts2Missed || 0) > 0 ||
     (matchData.pts3Missed || 0) > 0 ||
     (matchData.ftMissed || 0) > 0 ||
+    (matchData.dreb || 0) > 0 ||
+    (matchData.oreb || 0) > 0 ||
+    (matchData.to || 0) > 0 ||
     (matchData.undoStack && matchData.undoStack.length > 0)
   );
 

@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { Trophy, ArrowRight, Share2 } from 'lucide-react';
-import { getCategory, getMatchPlayStatus, calculateMatchShootingStats } from '../../utils/formulas';
+import { getCategory, getMatchPlayStatus, calculateMatchShootingStats, resolveRebounds } from '../../utils/formulas';
 
 export function MatchSuccessModal({ match, onClose, onGoToStats, onShare }) {
   useEffect(() => {
@@ -21,6 +21,7 @@ export function MatchSuccessModal({ match, onClose, onGoToStats, onShare }) {
   const status = getMatchPlayStatus(match);
   const category = getCategory(match.quickScore, match.minutes, match);
   const shooting = calculateMatchShootingStats(match);
+  const { reb, dreb, oreb } = resolveRebounds(match);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200 modal-safe-overlay">
@@ -67,6 +68,24 @@ export function MatchSuccessModal({ match, onClose, onGoToStats, onShare }) {
               {match.quickScore} QS
             </span>
           </div>
+
+          {reb > 0 && (
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-slate-400 font-medium">Rebonds :</span>
+              <span className="text-xs font-mono font-bold text-teal-300">
+                {reb} ({dreb} DREB / {oreb} OREB)
+              </span>
+            </div>
+          )}
+
+          {(match.to || 0) > 0 && (
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-slate-400 font-medium">Balles perdues (TO) :</span>
+              <span className="text-xs font-mono font-bold text-rose-300">
+                {match.to} (-{match.to * 2} QS)
+              </span>
+            </div>
+          )}
 
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-400 font-medium">Catégorie :</span>

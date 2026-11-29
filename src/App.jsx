@@ -10,12 +10,14 @@ import { ProfileManager } from './components/Profiles/ProfileManager';
 import { WelcomeOnboarding } from './components/Welcome/WelcomeOnboarding';
 import { LogoQuickMenuModal } from './components/Common/LogoQuickMenuModal';
 import { IncomingMatchModal } from './components/Common/IncomingMatchModal';
+import { GuideModal } from './components/Common/GuideModal';
 import { Sparkles, RefreshCw } from 'lucide-react';
 
 function MainApp() {
   const { players, toastMessage, showQuentinMenu, setShowQuentinMenu } = useApp();
   const [activeTab, setActiveTab] = useState('match');
   const [swUpdateAvailable, setSwUpdateAvailable] = useState(false);
+  const [showGuideModal, setShowGuideModal] = useState(false);
 
   useEffect(() => {
     const onSwUpdate = () => setSwUpdateAvailable(true);
@@ -59,6 +61,7 @@ function MainApp() {
       <Header
         isWelcomeMode={!hasPlayers}
         onOpenProfileModal={() => setActiveTab('profiles')}
+        onOpenGuide={() => setShowGuideModal(true)}
       />
 
       {/* Contenu principal */}
@@ -80,7 +83,7 @@ function MainApp() {
               <ProgressionCharts onNavigateToMatch={() => setActiveTab('match')} />
             )}
             {activeTab === 'profiles' && (
-              <ProfileManager />
+              <ProfileManager onOpenGuide={() => setShowGuideModal(true)} />
             )}
           </>
         )}
@@ -98,6 +101,11 @@ function MainApp() {
 
       {/* Modale d'import de match reçu par QR Code / lien */}
       <IncomingMatchModal />
+
+      {/* Modale Guide & Calcul des Scores */}
+      {showGuideModal && (
+        <GuideModal onClose={() => setShowGuideModal(false)} />
+      )}
     </div>
   );
 }

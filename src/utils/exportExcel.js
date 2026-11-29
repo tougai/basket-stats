@@ -10,6 +10,7 @@ import {
   calculateQuickScore,
   calculateMatchShootingStats,
   getMatchPlayStatus,
+  resolveRebounds,
   getCategory
 } from './formulas';
 
@@ -65,7 +66,9 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
       'LF Tentés',       // Z
       'LF %',            // AA
       'FG %',            // AB
-      'Éval FIBA'        // AC
+      'Éval FIBA',       // AC
+      'OREB',            // AD
+      'TO'               // AE
     ]);
 
     seasonMatches.forEach(m => {
@@ -78,6 +81,8 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
       const matchDuration = m.matchDuration || 40;
       const shooting = calculateMatchShootingStats(m);
       const fibaEval = calculateFibaEvaluation(m);
+      const { reb, dreb, oreb } = resolveRebounds(m);
+      const to = parseInt(m.to, 10) || 0;
 
       const minPct =
         status === 'played'
@@ -117,8 +122,8 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
         shooting.pts2Made,
         shooting.pts3Made,
         shooting.ftMade,
-        parseInt(m.reb, 10) || 0,
-        parseInt(m.dreb, 10) || 0,
+        reb,
+        dreb,
         parseInt(m.ast, 10) || 0,
         parseInt(m.stl, 10) || 0,
         parseInt(m.def, 10) || 0,
@@ -133,7 +138,9 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
         shooting.tracked ? shooting.ftAtt : '',
         shooting.ftPct !== null ? `${shooting.ftPct}%` : '',
         shooting.fgPct !== null ? `${shooting.fgPct}%` : '',
-        fibaEval !== null ? fibaEval : ''
+        fibaEval !== null ? fibaEval : '',
+        oreb,
+        to
       ]);
     });
 
@@ -144,7 +151,7 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
       { wch: 8 }, { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 8 },
       { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 12 }, { wch: 12 },
       { wch: 14 }, { wch: 11 }, { wch: 9 }, { wch: 11 }, { wch: 9 },
-      { wch: 11 }, { wch: 9 }, { wch: 9 }, { wch: 11 }
+      { wch: 11 }, { wch: 9 }, { wch: 9 }, { wch: 11 }, { wch: 8 }, { wch: 8 }
     ];
 
     const cleanSheetName = `${player.team || 'U15'} ${seasonName}`.slice(0, 31);

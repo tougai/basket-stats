@@ -11,6 +11,7 @@ import {
   calculateQuickScore,
   calculateMatchShootingStats,
   getMatchPlayStatus,
+  resolveRebounds,
   getCategory
 } from '../../utils/formulas';
 
@@ -30,6 +31,8 @@ export function MatchDetailModal({ match, player, onClose, onEdit, onShare }) {
   const eff = status !== 'absent' ? calculateEfficiency(match) : 'Pas joué';
   const qs = status !== 'absent' ? calculateQuickScore(match) : 'Pas joué';
   const cat = getCategory(qs, minutes, match);
+  const { reb, dreb, oreb } = resolveRebounds(match);
+  const to = parseInt(match.to, 10) || 0;
 
   const minDisplay =
     status === 'played'
@@ -86,11 +89,13 @@ export function MatchDetailModal({ match, player, onClose, onEdit, onShare }) {
         highlight: true
       }
     ] : []),
-    { code: 'M', name: 'Reb (Tot)', value: match.reb || 0 },
-    { code: 'N', name: 'DREB (Défensifs)', value: match.dreb || 0 },
+    { code: 'M', name: 'Reb (Tot)', value: reb },
+    { code: 'N', name: 'DREB (Défensifs)', value: dreb },
+    { code: 'OREB', name: 'OREB (Offensifs)', value: oreb },
     { code: 'O', name: 'AST (Passes)', value: match.ast || 0 },
     { code: 'P', name: 'STL (Interceptions)', value: match.stl || 0 },
     { code: 'DEF', name: 'DEF (Contres/Ballons sauvés)', value: match.def || 0 },
+    { code: 'TO', name: 'TO (Balles perdues)', value: to > 0 ? `${to} (-${to * 2} QS)` : 0 },
     { code: 'R', name: 'PF (Fautes)', value: match.pf || 0 },
     { code: 'S', name: 'Efficiency', value: eff },
     ...(fibaEval !== null ? [{ code: 'FIBA', name: 'Éval FIBA réelle', value: fibaEval, highlight: true }] : []),

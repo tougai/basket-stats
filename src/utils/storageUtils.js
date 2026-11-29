@@ -287,9 +287,11 @@ export function encodeMatchSharePayload(match, player = null) {
       } : {}),
       reb: match.reb || 0,
       dreb: match.dreb || 0,
+      ...(match.oreb !== undefined && match.oreb !== null ? { oreb: match.oreb } : {}),
       ast: match.ast || 0,
       stl: match.stl || 0,
       def: match.def || 0,
+      ...(match.to ? { to: match.to } : {}),
       pf: match.pf || 0,
       ...(match.didNotPlay ? { didNotPlay: true } : {}),
       updatedAt: match.updatedAt || new Date().toISOString()

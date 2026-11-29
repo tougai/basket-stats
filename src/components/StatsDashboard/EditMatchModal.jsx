@@ -9,6 +9,7 @@ import {
   calculateMatchShootingStats,
   hasTrackedShots,
   getMatchPlayStatus,
+  resolveRebounds,
   getCategory,
   parseResult,
   formatMatchResult
@@ -54,11 +55,14 @@ export function EditMatchModal({ match, onClose, onUpdated }) {
   const [pts3Missed, setPts3Missed] = useState(parseInt(match?.pts3Missed, 10) || 0);
   const [ftMissed, setFtMissed] = useState(parseInt(match?.ftMissed, 10) || 0);
 
-  const [reb, setReb] = useState(parseInt(match?.reb, 10) || 0);
-  const [dreb, setDreb] = useState(parseInt(match?.dreb, 10) || 0);
+  const initialRebs = resolveRebounds(match);
+  const [dreb, setDreb] = useState(initialRebs.dreb);
+  const [oreb, setOreb] = useState(initialRebs.oreb);
+  const reb = dreb + oreb;
   const [ast, setAst] = useState(parseInt(match?.ast, 10) || 0);
   const [stl, setStl] = useState(parseInt(match?.stl, 10) || 0);
   const [def, setDef] = useState(parseInt(match?.def, 10) || 0);
+  const [to, setTo] = useState(parseInt(match?.to, 10) || 0);
   const [pf, setPf] = useState(parseInt(match?.pf, 10) || 0);
 
   if (!match) return null;
@@ -80,9 +84,11 @@ export function EditMatchModal({ match, onClose, onUpdated }) {
     ...(shotsTracked ? { pts2Missed, pts3Missed, ftMissed } : {}),
     reb,
     dreb,
+    oreb,
     ast,
     stl,
     def,
+    to,
     pf,
     matchDuration
   };
@@ -120,9 +126,11 @@ export function EditMatchModal({ match, onClose, onUpdated }) {
       ftMissed: shotsTracked ? ftMissed : undefined,
       reb,
       dreb,
+      oreb,
       ast,
       stl,
       def,
+      to,
       pf,
       quickScore: calculatedQS,
       efficiency: calculatedEff,
@@ -442,9 +450,14 @@ export function EditMatchModal({ match, onClose, onUpdated }) {
             </div>
 
             {/* Autres métriques */}
-            <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block pt-2 border-t border-slate-800">
-              Rebonds, Passes & Défense
-            </span>
+            <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+              <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
+                Rebonds, Passes, Défense & Pertes
+              </span>
+              <span className="text-[10px] font-mono font-bold text-teal-300">
+                Total REB : {reb}
+              </span>
+            </div>
 
             <div className="grid grid-cols-3 gap-2 text-center">
               <div>
@@ -481,18 +494,7 @@ export function EditMatchModal({ match, onClose, onUpdated }) {
               </div>
 
               <div>
-                <span className="text-[10px] text-teal-300 block mb-1">Rebonds Tot</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={reb}
-                  onChange={(e) => setReb(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="w-full bg-slate-900 border border-slate-750 rounded-xl py-1.5 text-sm font-mono font-bold text-center text-white outline-none"
-                />
-              </div>
-
-              <div>
-                <span className="text-[10px] text-slate-400 block mb-1">Rebonds Déf</span>
+                <span className="text-[10px] text-teal-300 block mb-1">Reb. Déf (DREB)</span>
                 <input
                   type="number"
                   min="0"
@@ -503,14 +505,36 @@ export function EditMatchModal({ match, onClose, onUpdated }) {
               </div>
 
               <div>
-                <span className="text-[10px] text-rose-300 block mb-1">Fautes (/5)</span>
+                <span className="text-[10px] text-emerald-300 block mb-1">Reb. Off (OREB)</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={oreb}
+                  onChange={(e) => setOreb(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                  className="w-full bg-slate-900 border border-slate-750 rounded-xl py-1.5 text-sm font-mono font-bold text-center text-white outline-none"
+                />
+              </div>
+
+              <div>
+                <span className="text-[10px] text-rose-300 block mb-1">Pertes (TO)</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={to}
+                  onChange={(e) => setTo(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                  className="w-full bg-slate-900 border border-rose-500/30 rounded-xl py-1.5 text-sm font-mono font-bold text-center text-rose-200 outline-none"
+                />
+              </div>
+
+              <div className="col-span-3 flex items-center justify-between bg-slate-900/70 border border-slate-800 rounded-xl px-3 py-1.5">
+                <span className="text-[10px] text-rose-300 font-bold">Fautes personnelles (PF / 5)</span>
                 <input
                   type="number"
                   min="0"
                   max="5"
                   value={pf}
                   onChange={(e) => setPf(Math.min(5, Math.max(0, parseInt(e.target.value, 10) || 0)))}
-                  className="w-full bg-slate-900 border border-slate-750 rounded-xl py-1.5 text-sm font-mono font-bold text-center text-white outline-none"
+                  className="w-16 bg-slate-850 border border-slate-750 rounded-lg py-1 text-sm font-mono font-bold text-center text-white outline-none"
                 />
               </div>
             </div>

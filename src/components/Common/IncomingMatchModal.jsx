@@ -73,8 +73,10 @@ export function IncomingMatchModal() {
               <div className="font-mono font-bold text-cyan-300 text-sm">{match.ast || 0}</div>
             </div>
             <div className="bg-slate-900 p-1.5 rounded-lg">
-              <div className="text-[9px] text-slate-400 uppercase">Min</div>
-              <div className="font-mono font-bold text-slate-200 text-sm">{match.minutes || 0}</div>
+              <div className="text-[9px] text-slate-400 uppercase">{(match.to || 0) > 0 ? 'TO' : 'Min'}</div>
+              <div className={`font-mono font-bold text-sm ${(match.to || 0) > 0 ? 'text-rose-300' : 'text-slate-200'}`}>
+                {(match.to || 0) > 0 ? match.to : (match.minutes || 0)}
+              </div>
             </div>
           </div>
 

@@ -7,6 +7,8 @@ import {
   calculateMatchShootingStats,
   getMatchPlayStatus,
   getShootingColorClasses,
+  resolveRebounds,
+  calculateAstToRatio,
   getCategory,
   parseResult
 } from '../../utils/formulas';
@@ -87,6 +89,8 @@ export function ProgressionCharts({ onNavigateToMatch }) {
         ? calculateValeurAjoutee(pts, parsed.teamScore, mins, m.matchDuration || 40)
         : null;
       const sh = calculateMatchShootingStats(m);
+      const { reb, dreb, oreb } = resolveRebounds(m);
+      const to = parseInt(m.to, 10) || 0;
 
       return {
         index,
@@ -111,10 +115,13 @@ export function ProgressionCharts({ onNavigateToMatch }) {
         pts2Pct: sh.pts2Pct,
         pts3Pct: sh.pts3Pct,
         ftPct: sh.ftPct,
-        reb: parseInt(m.reb, 10) || 0,
+        reb,
+        dreb,
+        oreb,
         ast: parseInt(m.ast, 10) || 0,
         stl: parseInt(m.stl, 10) || 0,
-        def: parseInt(m.def, 10) || 0
+        def: parseInt(m.def, 10) || 0,
+        to
       };
     });
   }, [playedChronologicalMatches]);
@@ -270,6 +277,7 @@ export function ProgressionCharts({ onNavigateToMatch }) {
       let reb = 0;
       let ast = 0;
       let stl = 0;
+      let to = 0;
       let mins = 0;
       let timed = 0;
       let fgM = 0;
@@ -281,9 +289,10 @@ export function ProgressionCharts({ onNavigateToMatch }) {
           : calculatePoints(m.pts2Made, m.pts3Made, m.ftMade);
         pts += p;
         qs += calculateQuickScore({ ...m, points: p });
-        reb += parseInt(m.reb, 10) || 0;
+        reb += resolveRebounds(m).reb;
         ast += parseInt(m.ast, 10) || 0;
         stl += parseInt(m.stl, 10) || 0;
+        to += parseInt(m.to, 10) || 0;
         const mn = parseInt(m.minutes, 10) || 0;
         if (mn > 0) {
           mins += mn;
@@ -303,6 +312,8 @@ export function ProgressionCharts({ onNavigateToMatch }) {
         rebPerGame: Number((reb / n).toFixed(1)),
         astPerGame: Number((ast / n).toFixed(1)),
         stlPerGame: Number((stl / n).toFixed(1)),
+        toPerGame: Number((to / n).toFixed(1)),
+        astToRatio: calculateAstToRatio(ast, to),
         minPerGame: timed > 0 ? Number((mins / timed).toFixed(1)) : null,
         fgPct: fgA > 0 ? Number(((fgM / fgA) * 100).toFixed(1)) : null
       };
@@ -847,6 +858,11 @@ export function ProgressionCharts({ onNavigateToMatch }) {
                         <div className="text-base font-black font-mono text-teal-300 mt-0.5">
                           {activeDetailPoint.reb}/{activeDetailPoint.ast}
                         </div>
+                        {(activeDetailPoint.dreb > 0 || activeDetailPoint.oreb > 0 || activeDetailPoint.to > 0) && (
+                          <div className="text-[9px] text-slate-400 font-mono">
+                            {activeDetailPoint.dreb}D/{activeDetailPoint.oreb}O{activeDetailPoint.to > 0 ? ` • ${activeDetailPoint.to} TO` : ''}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -923,8 +939,16 @@ export function ProgressionCharts({ onNavigateToMatch }) {
                   { label: 'Ast / m', cur: seasonComparison.current.astPerGame, prev: seasonComparison.prev.astPerGame, unit: '' },
                   { label: 'Stl / m', cur: seasonComparison.current.stlPerGame, prev: seasonComparison.prev.stlPerGame, unit: '' },
                   { label: 'Min / m', cur: seasonComparison.current.minPerGame ?? 0, prev: seasonComparison.prev.minPerGame ?? 0, unit: 'm' },
+                  ...((seasonComparison.current.toPerGame > 0 || seasonComparison.prev.toPerGame > 0)
+                    ? [
+                        { label: 'TO / m', cur: seasonComparison.current.toPerGame, prev: seasonComparison.prev.toPerGame, unit: '', lowerIsBetter: true },
+                        { label: 'Ratio AST/TO', cur: seasonComparison.current.astToRatio ?? 0, prev: seasonComparison.prev.astToRatio ?? 0, unit: '' }
+                      ]
+                    : [])
                 ].map(stat => {
                   const diff = Number((stat.cur - stat.prev).toFixed(1));
+                  const isBetter = stat.lowerIsBetter ? diff < 0 : diff > 0;
+                  const isWorse = stat.lowerIsBetter ? diff > 0 : diff < 0;
                   return (
                     <div key={stat.label} className="bg-slate-900 border border-slate-800 rounded-2xl p-2">
                       <div className="text-[9px] font-bold uppercase text-slate-400">{stat.label}</div>
@@ -932,7 +956,7 @@ export function ProgressionCharts({ onNavigateToMatch }) {
                         {stat.cur}{stat.unit}
                       </div>
                       <div className={`text-[10px] font-mono font-bold mt-0.5 ${
-                        diff > 0 ? 'text-emerald-400' : diff < 0 ? 'text-amber-400' : 'text-slate-500'
+                        isBetter ? 'text-emerald-400' : isWorse ? 'text-amber-400' : 'text-slate-500'
                       }`}>
                         {diff > 0 ? `+${diff}` : diff} vs {stat.prev}
                       </div>
