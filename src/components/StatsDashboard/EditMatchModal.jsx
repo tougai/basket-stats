@@ -64,6 +64,7 @@ export function EditMatchModal({ match, onClose, onUpdated }) {
   const [def, setDef] = useState(parseInt(match?.def, 10) || 0);
   const [to, setTo] = useState(parseInt(match?.to, 10) || 0);
   const [pf, setPf] = useState(parseInt(match?.pf, 10) || 0);
+  const [notes, setNotes] = useState(match?.notes || '');
 
   if (!match) return null;
 
@@ -132,6 +133,7 @@ export function EditMatchModal({ match, onClose, onUpdated }) {
       def,
       to,
       pf,
+      notes: notes.trim(),
       quickScore: calculatedQS,
       efficiency: calculatedEff,
       fibaEval: calculatedFibaEval,
@@ -538,6 +540,20 @@ export function EditMatchModal({ match, onClose, onUpdated }) {
                 />
               </div>
             </div>
+          </div>
+
+          {/* Commentaires / Notes du match */}
+          <div className="bg-slate-850/80 border border-slate-750 rounded-2xl p-3.5 space-y-1.5">
+            <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
+              Commentaires & Faits Marquants (optionnel)
+            </span>
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Ex: Belle intensité, blessure genou Q3, consignes coach..."
+              className="w-full bg-slate-900 border border-slate-750 focus:border-orange-500 rounded-xl p-2.5 text-xs text-white placeholder-slate-500 outline-none resize-none transition"
+            />
           </div>
 
           {/* 4. APERÇU EN DIRECT */}

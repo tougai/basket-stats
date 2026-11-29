@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Share2, Pencil } from 'lucide-react';
+import { X, Share2, Pencil, MessageSquare } from 'lucide-react';
 import {
   calculatePoints,
   parseResult,
@@ -101,6 +101,7 @@ export function MatchDetailModal({ match, player, onClose, onEdit, onShare }) {
     ...(fibaEval !== null ? [{ code: 'FIBA', name: 'Éval FIBA réelle', value: fibaEval, highlight: true }] : []),
     { code: 'T', name: 'Quick Score', value: status !== 'absent' && matchDuration !== 40 ? `${qs} (ajusté ${matchDuration}m)` : qs, highlight: true },
     { code: 'U', name: 'Catégorie', value: `${cat.emoji} ${cat.label}`, highlight: true },
+    ...(match.notes ? [{ code: 'NOTE', name: 'Commentaires', value: match.notes, highlight: true }] : [])
   ];
 
   return (
@@ -169,6 +170,19 @@ export function MatchDetailModal({ match, player, onClose, onEdit, onShare }) {
             <span>⏱️ Temps de jeu officiel en attente</span>
             <span className="font-black text-amber-400 underline">Compléter ➔</span>
           </button>
+        )}
+
+        {/* Commentaires / Notes du match */}
+        {match.notes && (
+          <div className="mb-3 p-3 bg-amber-500/10 border border-amber-500/25 rounded-2xl flex items-start gap-2.5 shrink-0">
+            <MessageSquare className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-200/95 leading-relaxed">
+              <span className="font-bold text-amber-300 block text-[10px] uppercase tracking-wider mb-0.5">
+                Commentaires & Faits Marquants
+              </span>
+              "{match.notes}"
+            </div>
+          </div>
         )}
 
         {/* Tableau des colonnes */}

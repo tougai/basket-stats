@@ -68,7 +68,8 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
       'FG %',            // AB
       'Éval FIBA',       // AC
       'OREB',            // AD
-      'TO'               // AE
+      'TO',              // AE
+      'Commentaires'     // AF
     ]);
 
     seasonMatches.forEach(m => {
@@ -140,7 +141,8 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
         shooting.fgPct !== null ? `${shooting.fgPct}%` : '',
         fibaEval !== null ? fibaEval : '',
         oreb,
-        to
+        to,
+        m.notes || ''
       ]);
     });
 
@@ -151,7 +153,8 @@ export function exportMatchesToExcel(player, matches = [], workouts = []) {
       { wch: 8 }, { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 8 },
       { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 12 }, { wch: 12 },
       { wch: 14 }, { wch: 11 }, { wch: 9 }, { wch: 11 }, { wch: 9 },
-      { wch: 11 }, { wch: 9 }, { wch: 9 }, { wch: 11 }, { wch: 8 }, { wch: 8 }
+      { wch: 11 }, { wch: 9 }, { wch: 9 }, { wch: 11 }, { wch: 8 }, { wch: 8 },
+      { wch: 25 }
     ];
 
     const cleanSheetName = `${player.team || 'U15'} ${seasonName}`.slice(0, 31);

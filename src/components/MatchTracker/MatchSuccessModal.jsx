@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
-import { Trophy, ArrowRight, Share2 } from 'lucide-react';
+import { Trophy, ArrowRight, Share2, MessageSquare } from 'lucide-react';
 import { getCategory, getMatchPlayStatus, calculateMatchShootingStats, resolveRebounds } from '../../utils/formulas';
 
 export function MatchSuccessModal({ match, onClose, onGoToStats, onShare }) {
@@ -105,6 +105,18 @@ export function MatchSuccessModal({ match, onClose, onGoToStats, onShare }) {
                 : '0 minute'}
             </span>
           </div>
+
+          {match.notes && (
+            <div className="pt-2 border-t border-slate-800 text-left">
+              <span className="text-[10px] text-amber-400 font-bold uppercase tracking-wider flex items-center gap-1 mb-1">
+                <MessageSquare className="w-3 h-3" />
+                Commentaires :
+              </span>
+              <p className="text-xs text-amber-200/90 italic bg-slate-900/70 p-2.5 rounded-xl border border-slate-800/80 leading-relaxed">
+                "{match.notes}"
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Boutons d'action */}

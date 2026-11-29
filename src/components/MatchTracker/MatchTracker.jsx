@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { MatchSuccessModal } from './MatchSuccessModal';
+import { EndMatchModal } from './EndMatchModal';
 import { LiveSingleScreen } from './LiveSingleScreen';
 import { SeasonManagerModal } from '../Common/SeasonManagerModal';
 import { ShareMatchModal } from '../Common/ShareMatchModal';
@@ -12,7 +13,7 @@ import {
   calculateValeurAjoutee,
   formatMatchResult
 } from '../../utils/formulas';
-import { RotateCcw, Sparkles, Maximize2, Play } from 'lucide-react';
+import { RotateCcw, Sparkles, Maximize2, Play, CheckCircle2 } from 'lucide-react';
 
 const DEFAULT_MATCH_TYPES = [
   'brassages region',
@@ -48,6 +49,7 @@ function createEmptyMatchData(season) {
     def: 0,
     to: 0,
     pf: 0,
+    notes: '',
     timerAccumulatedSeconds: 0,
     timerStartedAt: null,
     timerSeconds: 0,
@@ -89,6 +91,7 @@ export function MatchTracker({ onNavigateToStats }) {
   const [newSeasonInput, setNewSeasonInput] = useState('');
   const [isLiveMode, setIsLiveMode] = useState(false);
   const [showSeasonManager, setShowSeasonManager] = useState(false);
+  const [showEndMatchModal, setShowEndMatchModal] = useState(false);
 
   const [matchData, setMatchData] = useState(() => hydrateDraft(matchDraft, currentSeason));
   const [trackedPlayerId, setTrackedPlayerId] = useState(activePlayer.id);
@@ -233,11 +236,20 @@ export function MatchTracker({ onNavigateToStats }) {
   const oppScoreNum = parseInt(matchData.oppScore, 10) || 0;
   const formattedResult = formatMatchResult(matchData.teamScore, matchData.oppScore);
 
-  const handleSaveMatch = () => {
-    const oppName = matchData.opponent.trim() || 'Adversaire';
+  const handleSaveMatch = (overrides = {}) => {
+    const oppName = (overrides.opponent ?? matchData.opponent).trim() || 'Adversaire';
     const currentElapsed = computeElapsedSeconds(matchData, Date.now());
-    const finalMinutes = currentElapsed > 0 ? Math.max(1, Math.round(currentElapsed / 60)) : 0;
+    const finalMinutes = overrides.minutes !== undefined
+      ? overrides.minutes
+      : (currentElapsed > 0 ? Math.max(1, Math.round(currentElapsed / 60)) : 0);
     const calculatedPts = calculatePoints(matchData.pts2Made, matchData.pts3Made, matchData.ftMade);
+
+    const teamScoreVal = overrides.teamScore !== undefined ? overrides.teamScore : matchData.teamScore;
+    const oppScoreVal = overrides.oppScore !== undefined ? overrides.oppScore : matchData.oppScore;
+    const notesVal = overrides.notes !== undefined ? overrides.notes : (matchData.notes || '');
+
+    const teamScoreNum = parseInt(teamScoreVal, 10) || 0;
+    const formattedResult = formatMatchResult(teamScoreVal, oppScoreVal);
 
     const drebVal = matchData.dreb || 0;
     const orebVal = matchData.oreb || 0;
@@ -266,6 +278,7 @@ export function MatchTracker({ onNavigateToStats }) {
       def: matchData.def,
       to: matchData.to || 0,
       pf: matchData.pf,
+      notes: notesVal.trim(),
       matchDuration: matchData.matchDuration || 40
     };
 
@@ -276,7 +289,9 @@ export function MatchTracker({ onNavigateToStats }) {
 
     const saved = saveMatch(fullMatch);
     setSavedMatchSummary(saved);
+    setShowEndMatchModal(false);
     setMatchData(createEmptyMatchData(currentSeason));
+    setMatchDraft(null);
   };
 
   const handleResetMatch = () => {
@@ -298,12 +313,21 @@ export function MatchTracker({ onNavigateToStats }) {
           canUndo={Boolean(matchData.undoStack && matchData.undoStack.length > 0)}
           lastActionText={lastAction ? `${lastAction.label}` : ''}
           onOpenDetails={() => setIsLiveMode(false)}
-          onSaveMatch={handleSaveMatch}
+          onSaveMatch={() => setShowEndMatchModal(true)}
           onTimerToggle={handleTimerToggle}
           onAdjustMinutes={handleAdjustMinutes}
           onUpdateField={updateField}
           activePlayer={activePlayer}
         />
+        {showEndMatchModal && (
+          <EndMatchModal
+            matchData={{ ...matchData, points }}
+            activePlayer={activePlayer}
+            elapsedSeconds={elapsedSeconds}
+            onConfirmSave={(savedData) => handleSaveMatch(savedData)}
+            onClose={() => setShowEndMatchModal(false)}
+          />
+        )}
         {savedMatchSummary && (
           <MatchSuccessModal
             match={savedMatchSummary}
@@ -600,6 +624,20 @@ export function MatchTracker({ onNavigateToStats }) {
           </div>
         </div>
 
+        {/* Commentaires / Notes du match */}
+        <div className="bg-slate-900/90 rounded-2xl p-3 border border-slate-800">
+          <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">
+            Commentaires & Faits Marquants (optionnel)
+          </label>
+          <textarea
+            rows={2}
+            value={matchData.notes || ''}
+            onChange={(e) => updateField('notes', e.target.value)}
+            placeholder="Ex: Belle intensité en défense, blessure au genou Q3, consignes coach..."
+            className="w-full bg-slate-850 border border-slate-750 focus:border-orange-500 rounded-xl p-2.5 text-xs text-white placeholder-slate-500 outline-none resize-none transition"
+          />
+        </div>
+
         {/* GRAND BOUTON UNIQUE D'ENTRÉE EN MODE DIRECT PLEIN ÉCRAN */}
         <button
           type="button"
@@ -617,18 +655,37 @@ export function MatchTracker({ onNavigateToStats }) {
         </button>
 
         {hasLiveDraft && (
-          <div className="text-center pt-1">
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowEndMatchModal(true)}
+              className="flex-1 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 active:scale-98 text-white font-extrabold text-xs rounded-xl shadow-md shadow-emerald-500/20 flex items-center justify-center gap-1.5 transition"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Clôturer / Enregistrer ce match</span>
+            </button>
             <button
               type="button"
               onClick={handleResetMatch}
-              className="text-xs text-slate-400 hover:text-rose-400 flex items-center justify-center gap-1 mx-auto transition"
+              className="text-xs text-slate-400 hover:text-rose-400 flex items-center justify-center gap-1 transition px-3 py-3 bg-slate-900 border border-slate-800 rounded-xl"
+              title="Réinitialiser cette feuille de match"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Réinitialiser cette feuille de match</span>
             </button>
           </div>
         )}
       </div>
+
+      {/* MODAL DE CLÔTURE DE MATCH (SCORE ET COMMENTAIRES) */}
+      {showEndMatchModal && (
+        <EndMatchModal
+          matchData={{ ...matchData, points }}
+          activePlayer={activePlayer}
+          elapsedSeconds={elapsedSeconds}
+          onConfirmSave={(savedData) => handleSaveMatch(savedData)}
+          onClose={() => setShowEndMatchModal(false)}
+        />
+      )}
 
       {/* MODAL DE SUCCÈS */}
       {savedMatchSummary && (

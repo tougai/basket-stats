@@ -293,6 +293,7 @@ export function encodeMatchSharePayload(match, player = null) {
       def: match.def || 0,
       ...(match.to ? { to: match.to } : {}),
       pf: match.pf || 0,
+      ...(match.notes ? { notes: match.notes } : {}),
       ...(match.didNotPlay ? { didNotPlay: true } : {}),
       updatedAt: match.updatedAt || new Date().toISOString()
     }
