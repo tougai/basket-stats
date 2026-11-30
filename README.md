@@ -2,33 +2,33 @@
 
 Application web mobile **Progressive Web App (PWA)** ultra-réactive conçue pour les parents afin de suivre au bord du terrain les statistiques de leurs enfants (matchs en direct et séances d'entraînement aux shoots), utilisable **100% hors-ligne**.
 
-Les calculs et les exports sont **strictement conformes au modèle officiel** (21 colonnes A à U de la feuille de match).
+Les calculs et les exports sont **conformes au modèle officiel de suivi** (feuille de match et colonnes avancées de tirs).
 
 ---
 
 ## ✨ Fonctionnalités Clés
 
 ### 1. 🏀 Saisie Live du Match (Bord de terrain)
-- **Ergonomie tactile mobile** : Gros boutons tactiles pour les pouces, retour haptique (vibrations) et bouton **Annuler (Undo)** en cas de fausse manipulation.
+- **Ergonomie tactile mobile** : Gros boutons tactiles pour les pouces, écran maintenu allumé pendant le direct (Screen WakeLock) et bouton **Annuler (Undo)** en cas de fausse manipulation.
 - **Temps de présence terrain** : Chronomètre intégré (bouton Play/Pause "En jeu / Sur le banc") avec ajustement rapide en minutes.
-- **Métriques en direct** : Points, Quick Score, Catégorie de performance, Évaluation et Valeur Ajoutée mis à jour à chaque clic.
-- **Sécurité anti-panne (Auto-save)** : Sauvegarde instantanée de chaque action dans la mémoire locale de l'appareil (zéro perte en cas de fermeture ou batterie faible).
+- **Métriques en direct** : Points, Quick Score, Évaluation FIBA, Catégorie de performance et Valeur Ajoutée mis à jour à chaque clic.
+- **Sécurité anti-panne (Auto-save)** : Sauvegarde instantanée de chaque action dans la mémoire locale de l'appareil (zéro perte en cas de fermeture accidentelle, rafraîchissement ou batterie faible).
 
 ### 2. 🎯 Entraînement : Suivi des Séances de Shoots (Shooting Tracker)
-- **Ateliers configurables** : Lancers Francs, Tirs Mi-distance (corners, ailes, axe), 3 Points, Séries libres.
+- **Ateliers configurables** : Lancers Francs, Tirs Mi-distance (corners, ailes, axe), 3 Points, Flotteurs, Séries libres.
 - **Saisie ultra-rapide au panier** : Deux boutons géants `RÉUSSI` (vert) et `RATÉ` (rouge).
 - **Taux de réussite en temps réel (%)** avec jauge de couleur dynamique et compteur de tirs réussis d'affilée (Streak 🔥).
 - **Historique des séances** : Suivi de l'évolution de l'adresse dans le temps.
 
 ### 3. 👥 Multi-Joueurs (Gestion de Fratries)
-- Possibilité d'enregistrer plusieurs enfants (ex: *Quentin en U15*, *Lucas en U11*...).
+- Possibilité d'enregistrer plusieurs enfants (ex: *Lucas en U15*, *Thomas en U11*...).
 - Sélecteur rapide en haut d'écran pour basculer d'un joueur à l'autre en un clic.
 - Données, saisons et historiques strictement cloisonnés par joueur.
 
 ### 4. 📊 Bilan & Export Excel Officiel (.xlsx)
-- Moyennes de la saison (Points/m, Quick Score/m, Temps de jeu/m, % victoires équipe).
-- **Export Excel en 1 clic** : Génération directe d'un fichier `.xlsx` reprenant les **21 colonnes exactes (A à U)** de votre tableur de suivi (avec une feuille par saison).
-- Sauvegarde et restauration complète au format JSON pour transférer ses données d'un téléphone à un autre.
+- Moyennes de la saison (Points/m, Éval FIBA/m, Quick Score/m, Temps de jeu/m, % victoires équipe).
+- **Export Excel en 1 clic** : Génération directe d'un fichier `.xlsx` reprenant les **colonnes officielles (A à AF)** de suivi (avec une feuille par saison et feuille de shoots).
+- **Sauvegarde et transfert JSON** : Partage natif du fichier de sauvegarde (AirDrop, WhatsApp, Drive, Fichiers) pour transférer ses données d'un téléphone à un autre ou sécuriser son historique.
 
 ---
 
@@ -39,10 +39,11 @@ Les calculs et les exports sont **strictement conformes au modèle officiel** (2
 | **G** | **Points** | $(2PT \times 2) + (3PT \times 3) + FT$ |
 | **F** | **% min** | $\text{Minutes Jouées} / \text{Durée Match (40 min)}$ |
 | **H** | **% points** | $\text{Points Joueur} / \text{Score Équipe}$ |
-| **I** | **Valeur Ajoutée** | $\text{ROUND}\left( \frac{\frac{\text{Points}}{\text{Score Équipe} / 5}}{\frac{\text{Minutes}}{40}} \times 100 \right)$ |
+| **I** | **Valeur Ajoutée** | $\text{ROUND}\left( \frac{\frac{\text{Points}}{\text{Score Équipe} / 5}}{\frac{\text{Minutes}}{\text{Durée}}} \times 100 \right)$ |
 | **S** | **Efficiency** | $\text{Points} + \text{Reb(Tot)} + \text{AST} + \text{STL} + \text{DEF} - \text{PF}$ |
-| **T** | **Quick Score** | $\text{Points} + \text{Reb(Tot)} + 2 \times (\text{AST} + \text{STL} + \text{DEF}) - \text{PF}$ |
-| **U** | **Catégorie** | $\le 10$ 🔴 Faible \| $11\text{-}20$ 🟡 Moyen \| $21\text{-}30$ 🟢 Bon \| $31\text{-}40$ 🟢 Très bon \| $> 40$ ⭐ Excellent |
+| **T** | **Quick Score (QS)** | $\text{Points} + \text{Reb(Tot)} + 2 \times (\text{AST} + \text{STL} + \text{DEF}) - 2 \times \text{TO} - \text{PF}$ |
+| **AC**| **Éval FIBA (EFF)** | $(\text{Pts} + \text{REB} + \text{AST} + \text{STL} + \text{DEF}) - (\text{Tirs ratés} + \text{LF ratés} + \text{TO})$ |
+| **U** | **Catégorie** | Échelle officielle FIBA (7 paliers de Faible à Exceptionnel) pour les matchs suivis |
 
 ---
 
@@ -55,6 +56,9 @@ L'application ne nécessite aucun téléchargement sur l'App Store ou le Play St
 2. Appuyez sur le bouton **Partager** (icône rectangle avec une flèche vers le haut).
 3. Faites défiler et appuyez sur **"Sur l'écran d'accueil"**.
 4. L'application apparaît comme une vraie application sur votre écran d'accueil et fonctionne **100% hors-ligne** au gymnase !
+
+> [!TIP]
+> **Conseil de sauvegarde iOS** : Sur iPhone, les données de l'icône installée sur l'écran d'accueil sont isolées de Safari. Pensez à faire un export régulier via le bouton **"Sauvegarde JSON"** (partageable directement dans Fichiers ou iCloud).
 
 ### Sur Android (Chrome)
 1. Ouvrez le lien web dans **Google Chrome**.

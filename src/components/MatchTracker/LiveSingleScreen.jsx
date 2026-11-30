@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   calculatePoints,
   calculateQuickScore,
@@ -20,7 +20,7 @@ import {
 export function LiveSingleScreen({
   matchData,
   onIncrement,
-  onDecrement,
+  onDecrement: _onDecrement,
   onUndo,
   canUndo,
   lastActionText,
@@ -35,6 +35,36 @@ export function LiveSingleScreen({
   const [teamScoreInput, setTeamScoreInput] = useState(matchData.teamScore || '');
   const [oppScoreInput, setOppScoreInput] = useState(matchData.oppScore || '');
 
+  // Maintenir l'écran allumé pendant le suivi en direct (Screen WakeLock API)
+  useEffect(() => {
+    let wakeLock = null;
+    const requestLock = async () => {
+      try {
+        if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch {
+        // Ignorer si non supporté sur l'appareil
+      }
+    };
+
+    requestLock();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        requestLock();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (wakeLock) {
+        wakeLock.release().catch(() => {});
+      }
+    };
+  }, []);
+
   const triggerHaptic = (intensity = 'normal') => {
     if (typeof window !== 'undefined' && window.navigator && window.navigator.vibrate) {
       window.navigator.vibrate(intensity === 'heavy' ? 45 : intensity === 'light' ? 15 : 25);
@@ -45,7 +75,7 @@ export function LiveSingleScreen({
     triggerHaptic(haptic);
 
     if (isCorrectionMode) {
-      onDecrement(key);
+      onIncrement(key, `Correction (-1 ${label})`, -1);
       setIsCorrectionMode(false);
     } else {
       onIncrement(key, label, 1);
@@ -546,11 +576,16 @@ export function LiveSingleScreen({
           type="button"
           onClick={onUndo}
           disabled={!canUndo}
-          className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-750 active:scale-95 disabled:opacity-30 text-slate-300 rounded-xl text-xs font-bold border border-slate-700 transition shrink-0"
+          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 bg-slate-800 hover:bg-slate-750 active:scale-95 disabled:opacity-30 text-slate-300 rounded-xl text-xs font-bold border border-slate-700 transition shrink-0"
           title={lastActionText ? `Annuler : ${lastActionText}` : 'Annuler la dernière action'}
         >
-          <RotateCcw className="w-3.5 h-3.5 text-orange-400" />
-          <span className="hidden xs:inline">Annuler</span>
+          <RotateCcw className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+          <span className="inline">Annuler</span>
+          {canUndo && lastActionText && (
+            <span className="hidden sm:inline text-[10px] text-orange-300 font-normal truncate max-w-[80px]">
+              ({lastActionText})
+            </span>
+          )}
         </button>
 
         <button
@@ -564,7 +599,7 @@ export function LiveSingleScreen({
           title="Activer le mode soustraction pour corriger une erreur"
         >
           <span className="font-mono font-black text-sm">{isCorrectionMode ? '−' : '+/−'}</span>
-          <span className="text-[11px] hidden sm:inline">{isCorrectionMode ? 'Correction' : 'Corriger'}</span>
+          <span className="text-[11px] inline">{isCorrectionMode ? 'Correction' : 'Corriger'}</span>
         </button>
 
         <button
@@ -578,13 +613,13 @@ export function LiveSingleScreen({
           title="Modifier le score du match"
         >
           <Settings className="w-3.5 h-3.5 text-slate-400" />
-          <span className="hidden xs:inline">Score</span>
+          <span className="inline">Score</span>
         </button>
 
         <button
           type="button"
           onClick={onSaveMatch}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-orange-500 to-amber-600 active:scale-95 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-lg shadow-orange-500/25 transition shrink-0"
+          className="flex items-center gap-1.5 px-3 py-2 bg-gradient-to-r from-orange-500 to-amber-600 active:scale-95 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-lg shadow-orange-500/25 transition shrink-0"
         >
           <Save className="w-3.5 h-3.5" />
           <span>Terminer</span>

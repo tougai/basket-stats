@@ -1,11 +1,11 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { UserPlus, Upload, ShieldCheck, ArrowRight, Camera, Trash2 } from 'lucide-react';
 import { compressImageFile } from '../../utils/imageUtils';
 import { ImportBackupModal } from '../Common/ImportBackupModal';
 
 export function WelcomeOnboarding() {
-  const { addPlayer, loadQuentinData } = useApp();
+  const { addPlayer } = useApp();
 
   const [formData, setFormData] = useState({
     name: '',
@@ -17,22 +17,7 @@ export function WelcomeOnboarding() {
     photoUrl: ''
   });
 
-  const [secretTapCount, setSecretTapCount] = useState(0);
   const [pendingImport, setPendingImport] = useState(null);
-  const tapTimerRef = useRef(null);
-
-  const handleSecretTap = () => {
-    const next = secretTapCount + 1;
-    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
-
-    if (next >= 5) {
-      setSecretTapCount(0);
-      loadQuentinData();
-    } else {
-      setSecretTapCount(next);
-      tapTimerRef.current = setTimeout(() => setSecretTapCount(0), 2500);
-    }
-  };
 
   const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -89,8 +74,7 @@ export function WelcomeOnboarding() {
         <div className="absolute -bottom-12 -right-12 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
 
         <div
-          onClick={handleSecretTap}
-          className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-3xl shadow-lg shadow-orange-500/25 mx-auto mb-3 cursor-pointer select-none active:scale-95 transition"
+          className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-3xl shadow-lg shadow-orange-500/25 mx-auto mb-3 select-none"
           title="Basket Stats"
         >
           🏀

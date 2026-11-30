@@ -8,8 +8,7 @@ export function Header({ onOpenProfileModal, onOpenGuide, isWelcomeMode }) {
     activePlayer,
     setActivePlayerId,
     currentSeason,
-    loadQuentinData,
-    setShowQuentinMenu
+    setShowQuickMenu
   } = useApp();
 
   const [showPlayerDropdown, setShowPlayerDropdown] = useState(false);
@@ -29,20 +28,14 @@ export function Header({ onOpenProfileModal, onOpenGuide, isWelcomeMode }) {
     };
   }, []);
 
-  // 5 clics rapides sur le ballon :
-  // - Sur écran vierge : charge directement Quentin
-  // - Avec des données locales : ouvre le menu rapide sécurisé (Fusionner / Recharger / Réinitialiser)
+  // 5 clics rapides sur le ballon : ouvre le menu rapide système & maintenance
   const handleLogoTap = () => {
     const next = tapCount + 1;
     if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
 
     if (next >= 5) {
       setTapCount(0);
-      if (!players || players.length === 0) {
-        loadQuentinData();
-      } else {
-        setShowQuentinMenu(true);
-      }
+      setShowQuickMenu(true);
     } else {
       setTapCount(next);
       tapTimerRef.current = setTimeout(() => setTapCount(0), 2500);

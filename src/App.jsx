@@ -14,7 +14,7 @@ import { GuideModal } from './components/Common/GuideModal';
 import { Sparkles, RefreshCw } from 'lucide-react';
 
 function MainApp() {
-  const { players, toastMessage, showQuentinMenu, setShowQuentinMenu } = useApp();
+  const { players, toastMessage, showQuickMenu, setShowQuickMenu } = useApp();
   const [activeTab, setActiveTab] = useState('match');
   const [swUpdateAvailable, setSwUpdateAvailable] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
@@ -94,9 +94,9 @@ function MainApp() {
         <Navigation activeTab={activeTab} setActiveTab={setActiveTab} />
       )}
 
-      {/* Modale Menu Rapide (5 clics ballon / ?demo=quentin) */}
-      {showQuentinMenu && (
-        <LogoQuickMenuModal onClose={() => setShowQuentinMenu(false)} />
+      {/* Modale Menu Rapide Système (5 clics ballon) */}
+      {showQuickMenu && (
+        <LogoQuickMenuModal onClose={() => setShowQuickMenu(false)} />
       )}
 
       {/* Modale d'import de match reçu par QR Code / lien */}

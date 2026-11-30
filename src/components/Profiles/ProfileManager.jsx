@@ -428,7 +428,17 @@ export function ProfileManager({ onOpenGuide }) {
 
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={async () => {
+              if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+                try {
+                  const registrations = await navigator.serviceWorker.getRegistrations();
+                  await Promise.all(registrations.map(r => r.update()));
+                } catch {
+                  // ignorer
+                }
+              }
+              window.location.reload();
+            }}
             className="text-slate-400 hover:text-white transition flex items-center gap-1 text-[11px] font-medium"
             title="Recharger l'application pour appliquer les mises à jour"
           >
@@ -562,7 +572,7 @@ export function ProfileManager({ onOpenGuide }) {
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Quentin, Lucas..."
+                  placeholder="Ex: Lucas, Thomas..."
                   value={formData.name}
                   onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
                   className="w-full bg-slate-850 border border-slate-750 focus:border-orange-500 rounded-xl px-3 py-2 text-sm text-white outline-none"

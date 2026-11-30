@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@theme {
+  --breakpoint-xs: 375px;
+  --color-slate-750: #252e42;
+  --color-slate-850: #131b2e;
+}
+
 @layer base {
   * {
     -webkit-tap-highlight-color: transparent;

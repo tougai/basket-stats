@@ -83,10 +83,10 @@ export function ShootingTracker() {
         sessionStartTime,
         notes
       });
-    } else if (workoutDraft && workoutDraft.playerId === activePlayer.id) {
-      setWorkoutDraft(null);
+    } else {
+      setWorkoutDraft(prev => (prev && prev.playerId === activePlayer.id ? null : prev));
     }
-  }, [activePlayer.id, selectedDrillId, historyStack, sessionStartTime, notes, setWorkoutDraft, workoutDraft]);
+  }, [activePlayer.id, selectedDrillId, historyStack, sessionStartTime, notes, setWorkoutDraft]);
 
   const { made, missed, streak, maxStreak } = useMemo(
     () => deriveStatsFromHistory(historyStack),

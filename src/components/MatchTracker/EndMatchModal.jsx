@@ -40,11 +40,14 @@ export function EndMatchModal({
   );
   const [notes, setNotes] = useState(matchData.notes || '');
 
+  const matchDur = matchData.matchDuration || 40;
+  const initialMin = elapsedSeconds > 0 ? Math.max(1, Math.round(elapsedSeconds / 60)) : (matchData.minutes || 0);
+  const [minutes, setMinutes] = useState(Math.min(initialMin, matchDur));
+
   // Calculs dérivés pour le joueur
   const calculatedPts = calculatePoints(matchData.pts2Made, matchData.pts3Made, matchData.ftMade);
   const shooting = calculateMatchShootingStats(matchData);
   const { reb, dreb, oreb } = resolveRebounds(matchData);
-  const finalMinutes = elapsedSeconds > 0 ? Math.max(1, Math.round(elapsedSeconds / 60)) : (matchData.minutes || 0);
   const previewMatch = {
     ...matchData,
     points: calculatedPts,
@@ -52,7 +55,7 @@ export function EndMatchModal({
     dreb,
     oreb,
     shotsTracked: true,
-    minutes: finalMinutes
+    minutes
   };
   const fibaEval = calculateFibaEvaluation(previewMatch);
   const quickScore = calculateQuickScore(previewMatch);
@@ -87,11 +90,13 @@ export function EndMatchModal({
     onConfirmSave({
       teamScore: teamScore.trim(),
       oppScore: oppScore.trim(),
-      notes: notes.trim()
+      notes: notes.trim(),
+      minutes: Math.min(Math.max(0, parseInt(minutes, 10) || 0), matchDur)
     });
   };
 
   const oppName = matchData.opponent?.trim() || 'Adversaire';
+  const displayDate = matchData.date ? (matchData.date.includes('-') ? matchData.date.split('-').reverse().join('/') : matchData.date) : '';
 
   return (
     <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-150 modal-safe-overlay">
@@ -107,7 +112,7 @@ export function EndMatchModal({
                 Fin du Match
               </h2>
               <p className="text-[11px] text-slate-400">
-                vs {oppName} • {activePlayer?.name || 'Joueur'}
+                vs {oppName} • {displayDate} • {activePlayer?.name || 'Joueur'}
               </p>
             </div>
           </div>
@@ -222,6 +227,12 @@ export function EndMatchModal({
               </div>
             </div>
 
+            {hasScores && teamScoreNum > 0 && calculatedPts > teamScoreNum && (
+              <div className="bg-amber-500/20 border border-amber-500/50 rounded-xl p-2.5 text-[11px] text-amber-200">
+                ⚠️ Attention : Les points individuels ({calculatedPts} pts) dépassent le score total de l'équipe ({teamScoreNum} pts).
+              </div>
+            )}
+
             {!hasScores && (
               <p className="text-[10px] text-slate-500 italic text-center">
                 💡 Si le score final n'est pas encore connu, vous pourrez le compléter ultérieurement depuis l'historique.
@@ -316,9 +327,30 @@ export function EndMatchModal({
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-[10px] text-slate-400 pt-2 mt-2 border-t border-slate-800/80">
-              <span>Fautes : <strong className="text-rose-300">{matchData.pf || 0}/5</strong></span>
-              <span>Temps : <strong className="text-slate-200">{finalMinutes > 0 ? `${finalMinutes} min` : '0 min'}</strong></span>
+            <div className="flex items-center justify-between text-xs text-slate-300 pt-2 mt-2 border-t border-slate-800/80">
+              <span className="text-[10px] text-slate-400">Fautes : <strong className="text-rose-300 font-mono text-xs">{matchData.pf || 0}/5</strong></span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-slate-400 uppercase font-bold">Temps :</span>
+                <button
+                  type="button"
+                  onClick={() => setMinutes(m => Math.max(0, m - 1))}
+                  className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-750 active:scale-95 text-white font-bold flex items-center justify-center text-xs border border-slate-700"
+                  title="Retirer 1 minute"
+                >
+                  -
+                </button>
+                <span className="font-mono font-bold text-white px-1 text-xs">
+                  {minutes} / {matchDur}m
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMinutes(m => Math.min(matchDur, m + 1))}
+                  className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-750 active:scale-95 text-white font-bold flex items-center justify-center text-xs border border-slate-700"
+                  title="Ajouter 1 minute"
+                >
+                  +
+                </button>
+              </div>
             </div>
           </div>
 

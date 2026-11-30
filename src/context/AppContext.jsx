@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import initialData from '../data/initialData.json';
-import quentinData from '../data/quentinData.json';
 import {
   idbGet,
   idbSet,
@@ -30,20 +29,9 @@ const STORAGE_KEY_SEASONS = 'basket_stats_seasons_v1';
 const STORAGE_KEY_DELETED_IDS = 'basket_stats_deleted_ids_v1';
 const STORAGE_KEY_BACKUP_META = 'basket_stats_backup_meta_v1';
 const STORAGE_KEY_SAFETY_SNAPSHOT = 'basket_stats_safety_snapshot_v1';
-const STORAGE_KEY_MIGRATION_V3 = 'basket_stats_migration_v3_done';
-const STORAGE_KEY_MIGRATION_V4 = 'basket_stats_migration_v4_shooting_done';
 const IDB_MIRROR_KEY = 'basket_stats_idb_mirror_v1';
 
-// Détection du paramètre secret ?demo=quentin ou ?quentin
-const hasQuentinDemoParam = () => {
-  if (typeof window === 'undefined') return false;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('demo') === 'quentin' || params.has('quentin');
-  } catch {
-    return false;
-  }
-};
+let hasStorageReadErrorAtBoot = false;
 
 function safeReadJSON(key, fallback = null) {
   try {
@@ -51,6 +39,7 @@ function safeReadJSON(key, fallback = null) {
     if (saved) return JSON.parse(saved);
   } catch (e) {
     console.error(`Erreur lecture ${key}`, e);
+    hasStorageReadErrorAtBoot = true;
   }
   return fallback;
 }
@@ -61,40 +50,18 @@ function hasExistingLocalPlayers() {
 }
 
 export function AppProvider({ children }) {
-  const isDemoRequested = hasQuentinDemoParam();
   const hadLocalPlayersAtBoot = hasExistingLocalPlayers();
-  // Ne charger Quentin directement au boot que si l'espace local est vierge
-  const autoLoadQuentinAtBoot = isDemoRequested && !hadLocalPlayersAtBoot;
-  const migrationDoneAtBoot = (() => {
-    try {
-      return localStorage.getItem(STORAGE_KEY_MIGRATION_V3) === '1';
-    } catch {
-      return false;
-    }
-  })();
-  const migrationV4DoneAtBoot = (() => {
-    try {
-      return localStorage.getItem(STORAGE_KEY_MIGRATION_V4) === '1';
-    } catch {
-      return false;
-    }
-  })();
 
   // Notification Toast éphémère
   const [toastMessage, setToastMessage] = useState('');
-  // Modale menu rapide (5 clics logo ou ?demo=quentin avec données existantes)
-  const [showQuentinMenu, setShowQuentinMenu] = useState(
-    isDemoRequested && hadLocalPlayersAtBoot
-  );
+  // Modale menu rapide système (5 clics logo)
+  const [showQuickMenu, setShowQuickMenu] = useState(false);
 
   // Match reçu via lien / QR code (#importMatch=...)
   const [pendingSharedMatch, setPendingSharedMatch] = useState(() => extractHashMatchImport());
 
   // 1. Initialiser la liste des joueurs
   const [players, setPlayers] = useState(() => {
-    if (autoLoadQuentinAtBoot) {
-      return quentinData.players || [];
-    }
     const saved = safeReadJSON(STORAGE_KEY_PLAYERS);
     if (Array.isArray(saved)) return saved;
     return initialData.players || [];
@@ -102,9 +69,6 @@ export function AppProvider({ children }) {
 
   // 2. Joueur actif sélectionné
   const [activePlayerId, setActivePlayerId] = useState(() => {
-    if (autoLoadQuentinAtBoot) {
-      return quentinData.players?.[0]?.id || '';
-    }
     try {
       const saved = localStorage.getItem(STORAGE_KEY_ACTIVE_PLAYER);
       if (saved) return saved;
@@ -114,91 +78,26 @@ export function AppProvider({ children }) {
     return initialData.players?.[0]?.id || '';
   });
 
-  // 3. Matchs (avec migrations V3 et V4 sans écraser les futures modifications)
+  // 3. Matchs
   const [matches, setMatches] = useState(() => {
-    if (autoLoadQuentinAtBoot) {
-      return quentinData.matches || [];
-    }
     const parsed = safeReadJSON(STORAGE_KEY_MATCHES);
-    if (Array.isArray(parsed)) {
-      let currentMatches = parsed;
-      if (!migrationDoneAtBoot) {
-        const quentinDurations = new Map((quentinData.matches || []).map(qm => [qm.id, qm.matchDuration]));
-        currentMatches = currentMatches.map(m => {
-          let updated = m;
-          if (m.matchDuration === undefined) {
-            const dur = quentinDurations.get(m.id) || 40;
-            updated = { ...updated, matchDuration: dur };
-          }
-          if ((m.id === 'match_2025-2026_13' || m.id === 'match_2025-2026_16') && m.pts2Made === 2 && m.points === 5) {
-            updated = { ...updated, pts2Made: 1 };
-          }
-          return updated;
-        });
-      }
-      if (!migrationV4DoneAtBoot) {
-        const targetIds = new Set([
-          'match_2026-2027_3',
-          'match_2026-2027_5',
-          'match_2026-2027_7',
-          'match_2026-2027_8'
-        ]);
-        const quentinMatchesMap = new Map((quentinData.matches || []).map(qm => [qm.id, qm]));
-        currentMatches = currentMatches.map(m => {
-          if (targetIds.has(m.id)) {
-            const fresh = quentinMatchesMap.get(m.id);
-            if (fresh) {
-              return { ...m, ...fresh };
-            }
-          }
-          return m;
-        });
-      }
-      return currentMatches;
-    }
+    if (Array.isArray(parsed)) return parsed;
     return initialData.matches || [];
   });
 
-  // 4. Séances de shoots (migration unique V3 uniquement, plus de ré-injection forcée au démarrage)
+  // 4. Séances de shoots
   const [workouts, setWorkouts] = useState(() => {
-    if (autoLoadQuentinAtBoot) {
-      return quentinData.workouts || [];
-    }
     const parsed = safeReadJSON(STORAGE_KEY_WORKOUTS);
-    if (Array.isArray(parsed)) {
-      if (!migrationDoneAtBoot) {
-        const filtered = parsed.filter(w => (
-          !w.id?.startsWith('workout_demo_') &&
-          !w.date?.includes('/02/2026') &&
-          (!Array.isArray(w.spots) || w.spots.length === 0)
-        ));
-        // Ne synchroniser les séances initiales de Quentin que si son profil est présent
-        const savedPlayers = safeReadJSON(STORAGE_KEY_PLAYERS, []);
-        const hasQuentinProfile = Array.isArray(savedPlayers) && savedPlayers.some(p => p.id === 'player_quentin');
-        if (!hasQuentinProfile) {
-          return filtered;
-        }
-        const quentinMap = new Map((quentinData.workouts || []).map(w => [w.id, w]));
-        const updatedExisting = filtered.map(w => (quentinMap.has(w.id) ? { ...w, ...quentinMap.get(w.id) } : w));
-        const existingIds = new Set(updatedExisting.map(w => w.id));
-        const missingWorkouts = (quentinData.workouts || []).filter(w => !existingIds.has(w.id));
-        return [...missingWorkouts, ...updatedExisting];
-      }
-      return parsed;
-    }
+    if (Array.isArray(parsed)) return parsed;
     return initialData.workouts || [];
   });
 
   // 5. Gestion des saisons
   const [seasons, setSeasons] = useState(() => {
-    if (autoLoadQuentinAtBoot) {
-      const matchSeasons = Array.from(new Set((quentinData.matches || []).map(m => m.season).filter(Boolean)));
-      return Array.from(new Set(['2026-2027', '2025-2026', ...matchSeasons])).sort().reverse();
-    }
     const saved = safeReadJSON(STORAGE_KEY_SEASONS);
     if (Array.isArray(saved) && saved.length > 0) return saved;
 
-    const matchSeasons = Array.from(new Set((initialData.matches || []).map(m => m.season).filter(Boolean)));
+    const matchSeasons = Array.from(new Set((matches || []).map(m => m.season).filter(Boolean)));
     return Array.from(new Set(['2026-2027', '2025-2026', ...matchSeasons])).sort().reverse();
   });
 
@@ -246,26 +145,16 @@ export function AppProvider({ children }) {
     return { lastBackupAt: null, changesSinceBackup: 0 };
   });
 
-  // 10. Disponibilité d'un snapshot de sécurité (avant remplacement/reset)
+  // 10. Disponibilité d'un snapshot de sécurité (avant remplacement/suppression)
   const [hasSafetySnapshot, setHasSafetySnapshot] = useState(() => {
     return Boolean(safeReadJSON(STORAGE_KEY_SAFETY_SNAPSHOT, null));
   });
 
-  // Marquer les migrations V3 et V4 comme exécutées
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_MIGRATION_V3, '1');
-      localStorage.setItem(STORAGE_KEY_MIGRATION_V4, '1');
-    } catch {
-      // Ignorer
-    }
-  }, []);
-
-  // Demander la persistance stockage navigateur + récupération IndexedDB si localStorage vidé par iOS
+  // Demander la persistance stockage navigateur + récupération IndexedDB de secours si localStorage vidé
   useEffect(() => {
     requestPersistentStorage();
 
-    if (!hadLocalPlayersAtBoot && !autoLoadQuentinAtBoot) {
+    if (!hadLocalPlayersAtBoot || hasStorageReadErrorAtBoot) {
       idbGet(IDB_MIRROR_KEY).then((mirror) => {
         if (mirror && Array.isArray(mirror.players) && mirror.players.length > 0) {
           setPlayers(mirror.players);
@@ -277,20 +166,25 @@ export function AppProvider({ children }) {
         }
       });
     }
-  }, [hadLocalPlayersAtBoot, autoLoadQuentinAtBoot]);
+  }, [hadLocalPlayersAtBoot]);
 
-  // Nettoyage de l'URL si ?demo=quentin était utilisé
+  // Écouter les changements dans un autre onglet (Multi-onglets safe)
   useEffect(() => {
-    if (isDemoRequested) {
-      if (typeof window !== 'undefined' && window.history?.replaceState) {
-        const cleanUrl = window.location.pathname + window.location.hash;
-        window.history.replaceState({}, document.title, cleanUrl);
+    const handleStorageChange = (e) => {
+      if (e.key && e.key.startsWith('basket_stats_')) {
+        const freshPlayers = safeReadJSON(STORAGE_KEY_PLAYERS, []);
+        const freshMatches = safeReadJSON(STORAGE_KEY_MATCHES, []);
+        const freshWorkouts = safeReadJSON(STORAGE_KEY_WORKOUTS, []);
+        const freshSeasons = safeReadJSON(STORAGE_KEY_SEASONS, []);
+        if (Array.isArray(freshPlayers)) setPlayers(freshPlayers);
+        if (Array.isArray(freshMatches)) setMatches(freshMatches);
+        if (Array.isArray(freshWorkouts)) setWorkouts(freshWorkouts);
+        if (Array.isArray(freshSeasons) && freshSeasons.length > 0) setSeasons(freshSeasons);
       }
-      if (!hadLocalPlayersAtBoot) {
-        setToastMessage('🏀 Profil et 29 matchs de Quentin chargés !');
-      }
-    }
-  }, [isDemoRequested, hadLocalPlayersAtBoot]);
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
 
   // Écouter les partages de match entrants via URL hash (#importMatch=...)
   useEffect(() => {
@@ -312,28 +206,36 @@ export function AppProvider({ children }) {
     }
   }, [toastMessage]);
 
-  // Sauvegardes automatiques localStorage + miroir IndexedDB
+  // Sauvegardes automatiques : Miroir IndexedDB d'abord, puis localStorage avec détection d'erreur
   useEffect(() => {
+    // 1. Miroir IndexedDB (indépendant des quotas stricts du localStorage)
+    idbSet(IDB_MIRROR_KEY, {
+      players,
+      matches,
+      workouts,
+      seasons,
+      updatedAt: new Date().toISOString()
+    }).catch(err => console.warn('Miroir IDB non écrit :', err));
+
+    // 2. LocalStorage principal
     try {
       localStorage.setItem(STORAGE_KEY_PLAYERS, JSON.stringify(players));
       localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(matches));
       localStorage.setItem(STORAGE_KEY_WORKOUTS, JSON.stringify(workouts));
       localStorage.setItem(STORAGE_KEY_SEASONS, JSON.stringify(seasons));
-      idbSet(IDB_MIRROR_KEY, {
-        players,
-        matches,
-        workouts,
-        seasons,
-        updatedAt: new Date().toISOString()
-      });
     } catch (e) {
-      console.error('Erreur sauvegarde locale', e);
+      console.error('Erreur sauvegarde localStorage', e);
+      setToastMessage('⚠️ Espace saturé sur le navigateur : exportez une sauvegarde de sécurité !');
     }
   }, [players, matches, workouts, seasons]);
 
   useEffect(() => {
     if (activePlayerId) {
-      localStorage.setItem(STORAGE_KEY_ACTIVE_PLAYER, activePlayerId);
+      try {
+        localStorage.setItem(STORAGE_KEY_ACTIVE_PLAYER, activePlayerId);
+      } catch (e) {
+        console.error(e);
+      }
     }
   }, [activePlayerId]);
 
@@ -453,15 +355,18 @@ export function AppProvider({ children }) {
     const matchesCount = matches.filter(m => m.season === seasonToDelete).length;
     if (matchesCount > 0) {
       const confirmDelete = window.confirm(
-        `Cette saison contient ${matchesCount} match(s) (tous profils confondus). Supprimer la saison supprimera également ces matchs. Êtes-vous sûr de vouloir continuer ?`
+        `Cette saison contient ${matchesCount} match(s). Supprimer la saison supprimera également ces matchs. Confirmer ?`
       );
       if (!confirmDelete) return false;
+      createSafetySnapshot('delete_season');
       const removedIds = matches.filter(m => m.season === seasonToDelete).map(m => m.id);
       setMatches(prev => prev.filter(m => m.season !== seasonToDelete));
       setDeletedIds(prev => ({
         ...prev,
         matches: Array.from(new Set([...prev.matches, ...removedIds]))
       }));
+    } else {
+      createSafetySnapshot('delete_season');
     }
 
     const remaining = seasons.filter(s => s !== seasonToDelete);
@@ -470,59 +375,8 @@ export function AppProvider({ children }) {
     if (currentSeason === seasonToDelete) {
       setCurrentSeason(remaining[0] || '2026-2027');
     }
-    setToastMessage(`Saison "${seasonToDelete}" supprimée`);
+    setToastMessage(`Saison "${seasonToDelete}" supprimée (annulable dans Profils)`);
     return true;
-  };
-
-  // Fusion non-destructive des données de Quentin (respecte les suppressions locales)
-  const syncQuentinData = () => {
-    const merged = mergeBackupData(
-      { players, matches, workouts, seasons },
-      quentinData,
-      'merge',
-      { respectDeletedIds: true, deletedIds }
-    );
-    setPlayers(merged.players);
-    setMatches(merged.matches);
-    setWorkouts(merged.workouts);
-    setSeasons(merged.seasons);
-    if (!activePlayerId && merged.players.length > 0) {
-      setActivePlayerId(merged.players[0].id);
-    }
-    setToastMessage(
-      merged.summary.added > 0 || merged.summary.updated > 0
-        ? `🔄 Fusion Quentin : +${merged.summary.added} ajout(s), ${merged.summary.updated} mise(s) à jour`
-        : '✅ Vos données Quentin sont déjà à jour !'
-    );
-    return merged.summary;
-  };
-
-  // Remplacement complet par les données Quentin (avec snapshot de sécurité préalable si données présentes)
-  const replaceWithQuentinData = () => {
-    createSafetySnapshot('replace_quentin');
-    setPlayers(quentinData.players || []);
-    setActivePlayerId(quentinData.players?.[0]?.id || '');
-    setMatches(quentinData.matches || []);
-    setWorkouts(quentinData.workouts || []);
-    setDeletedIds({ players: [], matches: [], workouts: [] });
-    const matchSeasons = Array.from(new Set((quentinData.matches || []).map(m => m.season).filter(Boolean)));
-    setSeasons(Array.from(new Set(['2026-2027', '2025-2026', ...matchSeasons])).sort().reverse());
-    setToastMessage('🏀 Profil et matchs de Quentin rechargés (annulable dans Profils)');
-  };
-
-  // Conservé pour le mode vierge (WelcomeOnboarding) : sur espace non vide, crée un snapshot avant remplacement
-  const loadQuentinData = () => {
-    if (players.length === 0) {
-      setPlayers(quentinData.players || []);
-      setActivePlayerId(quentinData.players?.[0]?.id || '');
-      setMatches(quentinData.matches || []);
-      setWorkouts(quentinData.workouts || []);
-      const matchSeasons = Array.from(new Set((quentinData.matches || []).map(m => m.season).filter(Boolean)));
-      setSeasons(Array.from(new Set(['2026-2027', '2025-2026', ...matchSeasons])).sort().reverse());
-      setToastMessage('🏀 Profil et 29 matchs de Quentin chargés !');
-    } else {
-      replaceWithQuentinData();
-    }
   };
 
   // Réinitialiser complètement l'application (espace vierge)
@@ -602,6 +456,7 @@ export function AppProvider({ children }) {
   };
 
   const deletePlayer = (playerId) => {
+    createSafetySnapshot('delete_player');
     if (players.length <= 1) {
       if (confirm('Ce joueur est le dernier. Supprimer son profil réinitialisera l\'application à l\'état vierge. Confirmer ?')) {
         resetAllData();
@@ -620,6 +475,7 @@ export function AppProvider({ children }) {
       setActivePlayerId(remaining[0].id);
     }
     noteLocalMutation();
+    setToastMessage('Joueur supprimé (annulable dans Profils)');
   };
 
   // Actions Matchs
@@ -824,13 +680,10 @@ export function AppProvider({ children }) {
         workoutDraft,
         setWorkoutDraft,
         importBackupData,
-        loadQuentinData,
-        syncQuentinData,
-        replaceWithQuentinData,
         restoreSafetySnapshot,
         hasSafetySnapshot,
-        showQuentinMenu,
-        setShowQuentinMenu,
+        showQuickMenu,
+        setShowQuickMenu,
         backupMeta,
         markBackupCompleted,
         pendingSharedMatch,

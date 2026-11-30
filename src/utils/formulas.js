@@ -30,6 +30,74 @@ export function formatMatchResult(teamScore, oppScore) {
 }
 
 /**
+ * Analyse une date sous n'importe quel format (DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD,
+ * numéro de série Excel 45913, timestamp unix, Date) et retourne un timestamp millisecondes UTC
+ * pour un tri chronologique 100% fiable et cohérent.
+ */
+export function parseMatchDate(dateVal) {
+  if (dateVal === null || dateVal === undefined || dateVal === '') return 0;
+
+  // 1. Déjà un objet Date valide
+  if (dateVal instanceof Date) {
+    const t = dateVal.getTime();
+    return isNaN(t) ? 0 : t;
+  }
+
+  // 2. Nombre : Timestamp unix (ms ou s) OU numéro de série Excel (ex: 45913)
+  if (typeof dateVal === 'number') {
+    if (isNaN(dateVal) || dateVal <= 0) return 0;
+    // Numéro de série Excel (entre 10 000 et 100 000 -> années 1927 à 2173)
+    if (dateVal > 10000 && dateVal < 100000) {
+      return Math.round((dateVal - 25569) * 86400 * 1000);
+    }
+    // Timestamp en secondes
+    if (dateVal > 100000 && dateVal < 10000000000) {
+      return dateVal * 1000;
+    }
+    // Timestamp en millisecondes
+    return dateVal;
+  }
+
+  if (typeof dateVal !== 'string') return 0;
+  const trimmed = dateVal.trim();
+  if (!trimmed) return 0;
+
+  // Numéro de série Excel stocké sous forme de chaîne numérique (ex: "45913")
+  if (/^\d{5}$/.test(trimmed)) {
+    const num = parseInt(trimmed, 10);
+    return Math.round((num - 25569) * 86400 * 1000);
+  }
+
+  // Timestamp numérique sous forme de chaîne (ex: "1732958400000")
+  if (/^\d{10,13}$/.test(trimmed)) {
+    const num = parseInt(trimmed, 10);
+    return trimmed.length === 10 ? num * 1000 : num;
+  }
+
+  // Format français avec séparateur (/, -, .): DD/MM/YYYY ou DD-MM-YYYY ou DD/MM/YY
+  const frMatch = trimmed.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})/);
+  if (frMatch) {
+    const day = parseInt(frMatch[1], 10);
+    const month = parseInt(frMatch[2], 10) - 1;
+    let year = parseInt(frMatch[3], 10);
+    if (year < 100) year += 2000;
+    return Date.UTC(year, month, day);
+  }
+
+  // Format ISO : YYYY-MM-DD ou YYYY/MM/DD
+  const isoMatch = trimmed.match(/^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})/);
+  if (isoMatch) {
+    const year = parseInt(isoMatch[1], 10);
+    const month = parseInt(isoMatch[2], 10) - 1;
+    const day = parseInt(isoMatch[3], 10);
+    return Date.UTC(year, month, day);
+  }
+
+  const parsed = new Date(trimmed).getTime();
+  return isNaN(parsed) ? 0 : parsed;
+}
+
+/**
  * Analyse une chaîne de résultat (ex: "73-44 W", "61-62 L", "24-24 N")
  */
 export function parseResult(resultStr = '') {

@@ -25,9 +25,30 @@ const DEFAULT_MATCH_TYPES = [
   'tournoi'
 ];
 
+function getTodayDateString() {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function hasDraftLiveActions(draft) {
+  if (!draft) return false;
+  if (draft.undoStack && draft.undoStack.length > 0) return true;
+  if ((draft.timerAccumulatedSeconds || draft.timerSeconds || 0) > 0) return true;
+  if (draft.timerStartedAt) return true;
+  const statsKeys = [
+    'pts2Made', 'pts3Made', 'ftMade',
+    'pts2Missed', 'pts3Missed', 'ftMissed',
+    'dreb', 'oreb', 'reb', 'ast', 'stl', 'def', 'to', 'pf'
+  ];
+  return statsKeys.some(k => (draft[k] || 0) > 0);
+}
+
 function createEmptyMatchData(season) {
   return {
-    date: new Date().toISOString().slice(0, 10),
+    date: getTodayDateString(),
     season: season || '2026-2027',
     type: 'saison reg (dom)',
     opponent: '',
@@ -60,6 +81,9 @@ function createEmptyMatchData(season) {
 
 function hydrateDraft(draft, fallbackSeason) {
   if (!draft) return createEmptyMatchData(fallbackSeason);
+  const isLive = hasDraftLiveActions(draft);
+  const today = getTodayDateString();
+
   // Migration douce depuis l'ancien format timerSeconds/isTimerRunning si besoin
   const accumulated =
     draft.timerAccumulatedSeconds !== undefined
@@ -73,6 +97,8 @@ function hydrateDraft(draft, fallbackSeason) {
   return {
     ...createEmptyMatchData(fallbackSeason),
     ...draft,
+    // Toujours rafraîchir vers la date locale du jour si le brouillon n'a pas d'actions live en cours
+    date: isLive && draft.date ? draft.date : today,
     timerAccumulatedSeconds: accumulated,
     timerStartedAt: startedAt
   };
@@ -177,7 +203,8 @@ export function MatchTracker({ onNavigateToStats }) {
   const handleIncrement = (statKey, actionLabel, delta = 1) => {
     setMatchData(prev => {
       const prevVal = prev[statKey] || 0;
-      const newVal = prevVal + delta;
+      if (delta < 0 && prevVal <= 0) return prev;
+      const newVal = Math.max(0, prevVal + delta);
       const newStack = [
         ...(prev.undoStack || []),
         { statKey, delta, label: actionLabel, timestamp: Date.now() }
@@ -193,6 +220,26 @@ export function MatchTracker({ onNavigateToStats }) {
       }
       return next;
     });
+  };
+
+  const handleOpenEndMatch = () => {
+    // Mettre automatiquement le chrono en pause avant l'ouverture de la modale de fin
+    const now = Date.now();
+    setNowTick(now);
+    setMatchData(prev => {
+      if (prev.timerStartedAt) {
+        const accumulated = computeElapsedSeconds(prev, now);
+        return {
+          ...prev,
+          timerAccumulatedSeconds: accumulated,
+          timerStartedAt: null,
+          timerSeconds: accumulated,
+          isTimerRunning: false
+        };
+      }
+      return prev;
+    });
+    setShowEndMatchModal(true);
   };
 
   const handleDecrement = (statKey) => {
@@ -239,9 +286,10 @@ export function MatchTracker({ onNavigateToStats }) {
   const handleSaveMatch = (overrides = {}) => {
     const oppName = (overrides.opponent ?? matchData.opponent).trim() || 'Adversaire';
     const currentElapsed = computeElapsedSeconds(matchData, Date.now());
-    const finalMinutes = overrides.minutes !== undefined
-      ? overrides.minutes
-      : (currentElapsed > 0 ? Math.max(1, Math.round(currentElapsed / 60)) : 0);
+    const matchDur = matchData.matchDuration || 40;
+    const computedMin = currentElapsed > 0 ? Math.max(1, Math.round(currentElapsed / 60)) : 0;
+    const rawMinutes = overrides.minutes !== undefined ? overrides.minutes : computedMin;
+    const finalMinutes = Math.min(Math.max(0, rawMinutes), matchDur);
     const calculatedPts = calculatePoints(matchData.pts2Made, matchData.pts3Made, matchData.ftMade);
 
     const teamScoreVal = overrides.teamScore !== undefined ? overrides.teamScore : matchData.teamScore;
@@ -279,7 +327,7 @@ export function MatchTracker({ onNavigateToStats }) {
       to: matchData.to || 0,
       pf: matchData.pf,
       notes: notesVal.trim(),
-      matchDuration: matchData.matchDuration || 40
+      matchDuration: matchDur
     };
 
     fullMatch.quickScore = calculateQuickScore(fullMatch);
@@ -313,7 +361,7 @@ export function MatchTracker({ onNavigateToStats }) {
           canUndo={Boolean(matchData.undoStack && matchData.undoStack.length > 0)}
           lastActionText={lastAction ? `${lastAction.label}` : ''}
           onOpenDetails={() => setIsLiveMode(false)}
-          onSaveMatch={() => setShowEndMatchModal(true)}
+          onSaveMatch={handleOpenEndMatch}
           onTimerToggle={handleTimerToggle}
           onAdjustMinutes={handleAdjustMinutes}
           onUpdateField={updateField}
@@ -658,7 +706,7 @@ export function MatchTracker({ onNavigateToStats }) {
           <div className="flex items-center justify-between gap-2 pt-1">
             <button
               type="button"
-              onClick={() => setShowEndMatchModal(true)}
+              onClick={handleOpenEndMatch}
               className="flex-1 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 active:scale-98 text-white font-extrabold text-xs rounded-xl shadow-md shadow-emerald-500/20 flex items-center justify-center gap-1.5 transition"
             >
               <CheckCircle2 className="w-4 h-4" />
